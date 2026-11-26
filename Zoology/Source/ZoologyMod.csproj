@@ -6,6 +6,12 @@
     <DefineConstants Condition="'$(RimWorldVersion)' == '1.7'">$(DefineConstants);RIMWORLD17</DefineConstants>
     <RimWorld16Managed Condition="'$(RimWorld16Managed)' == ''">$(MSBuildProjectDirectory)\RimWorldAssemblies</RimWorld16Managed>
     <GameRoot Condition="'$(GameRoot)' == ''">D:\SteamLibrary\steamapps\common\RimWorld</GameRoot>
+    <RimWorld17Managed Condition="'$(RimWorld17Managed)' == '' and Exists('$(GameRoot)\Waylith.dll')">$(GameRoot)</RimWorld17Managed>
+    <RimWorld17Managed Condition="'$(RimWorld17Managed)' == '' and Exists('$(GameRoot)\RimWorldWin64_Data\Managed\Waylith.dll')">$(GameRoot)\RimWorldWin64_Data\Managed</RimWorld17Managed>
+    <RimWorld17Managed Condition="'$(RimWorld17Managed)' == '' and Exists('$(GameRoot)\RimWorld_Data\Managed\Waylith.dll')">$(GameRoot)\RimWorld_Data\Managed</RimWorld17Managed>
+    <RimWorld17Managed Condition="'$(RimWorld17Managed)' == '' and Exists('$(GameRoot)\Managed\Waylith.dll')">$(GameRoot)\Managed</RimWorld17Managed>
+    <RimWorld17Managed Condition="'$(RimWorld17Managed)' == ''">$(GameRoot)</RimWorld17Managed>
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
     <LangVersion>latest</LangVersion>
     <AssemblyName>ZoologyMod</AssemblyName>
     <RootNamespace>ZoologyMod</RootNamespace>
@@ -41,10 +47,10 @@
     </Reference>
   </ItemGroup>
   <ItemGroup Condition="'$(RimWorldVersion)' == '1.7'">
-    <Reference Include="Assembly-CSharp"><HintPath>$(GameRoot)\Assembly-CSharp.dll</HintPath><Private>False</Private></Reference>
-    <Reference Include="UnityStubs"><HintPath>$(GameRoot)\UnityStubs.dll</HintPath><Private>False</Private></Reference>
-    <Reference Include="Waylith.UnityCompat"><HintPath>$(GameRoot)\Waylith.UnityCompat.dll</HintPath><Private>False</Private></Reference>
-    <Reference Include="Waylith"><HintPath>$(GameRoot)\Waylith.dll</HintPath><Private>False</Private></Reference>
+    <Reference Include="Assembly-CSharp"><HintPath>$(RimWorld17Managed)\Assembly-CSharp.dll</HintPath><Private>False</Private></Reference>
+    <Reference Include="UnityStubs"><HintPath>$(RimWorld17Managed)\UnityStubs.dll</HintPath><Private>False</Private></Reference>
+    <Reference Include="Waylith.UnityCompat"><HintPath>$(RimWorld17Managed)\Waylith.UnityCompat.dll</HintPath><Private>False</Private></Reference>
+    <Reference Include="Waylith"><HintPath>$(RimWorld17Managed)\Waylith.dll</HintPath><Private>False</Private></Reference>
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Lib.Harmony" Version="2.4.1">
@@ -57,6 +63,7 @@
   <Target Name="ValidateRimWorldTarget" BeforeTargets="PrepareForBuild">
     <Error Condition="'$(RimWorldVersion)' != '1.6' and '$(RimWorldVersion)' != '1.7'" Text="Unsupported RimWorldVersion: $(RimWorldVersion)" />
     <Error Condition="'$(RimWorldVersion)' == '1.6' and !Exists('$(RimWorld16Managed)\Assembly-CSharp.dll')" Text="RimWorld 1.6 reference assembly not found in $(RimWorld16Managed)." />
+    <Error Condition="'$(RimWorldVersion)' == '1.7' and (!Exists('$(RimWorld17Managed)\Assembly-CSharp.dll') or !Exists('$(RimWorld17Managed)\UnityStubs.dll') or !Exists('$(RimWorld17Managed)\Waylith.UnityCompat.dll') or !Exists('$(RimWorld17Managed)\Waylith.dll'))" Text="RimWorld 1.7 reference assemblies not found in $(RimWorld17Managed). Set RimWorld17Managed to the folder containing the four game assemblies." />
   </Target>
   <Target Name="RemoveHarmonyFromOutput" AfterTargets="Build">
     <Delete Files="$(TargetDir)0Harmony.dll" />
