@@ -7,6 +7,13 @@ namespace ZoologyMod
 {
     public sealed partial class Building_AnimalNursery
     {
+#if !RIMWORLD17
+        private static readonly System.Action<Pawn, Vector3, bool> drawHeldPawn =
+            (System.Action<Pawn, Vector3, bool>)System.Delegate.CreateDelegate(
+                typeof(System.Action<Pawn, Vector3, bool>),
+                HarmonyLib.AccessTools.DeclaredMethod(typeof(Pawn), "DrawAt",
+                    new[] { typeof(Vector3), typeof(bool) }));
+#endif
         private Mesh canopyMesh;
         private Plant canopyMeshTree;
         private int canopyMeshPhase = -1;
@@ -172,7 +179,7 @@ namespace ZoologyMod
                 renderer.renderTree.ParallelPreDraw(parms);
                 renderer.renderTree.Draw(parms);
 #else
-                baby.DrawAt(location);
+                drawHeldPawn(baby, location, false);
 #endif
                 shown++;
             }

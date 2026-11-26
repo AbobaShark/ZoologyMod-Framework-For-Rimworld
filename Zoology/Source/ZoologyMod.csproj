@@ -4,6 +4,7 @@
     <TargetFramework Condition="'$(RimWorldVersion)' == '1.6'">net472</TargetFramework>
     <TargetFramework Condition="'$(RimWorldVersion)' == '1.7'">net10.0</TargetFramework>
     <DefineConstants Condition="'$(RimWorldVersion)' == '1.7'">$(DefineConstants);RIMWORLD17</DefineConstants>
+    <RimWorld16Managed Condition="'$(RimWorld16Managed)' == ''">$(MSBuildProjectDirectory)\RimWorldAssemblies</RimWorld16Managed>
     <GameRoot Condition="'$(GameRoot)' == ''">D:\SteamLibrary\steamapps\common\RimWorld</GameRoot>
     <LangVersion>latest</LangVersion>
     <AssemblyName>ZoologyMod</AssemblyName>
@@ -15,27 +16,27 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="Assembly-CSharp" Condition="'$(RimWorldVersion)' == '1.6'">
-      <HintPath>RimWorldAssemblies\Assembly-CSharp.dll</HintPath>
+      <HintPath>$(RimWorld16Managed)\Assembly-CSharp.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Condition="'$(RimWorldVersion)' == '1.6'" Include="UnityEngine">
-      <HintPath>RimWorldAssemblies\UnityEngine.dll</HintPath>
+      <HintPath>$(RimWorld16Managed)\UnityEngine.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Condition="'$(RimWorldVersion)' == '1.6'" Include="UnityEngine.UI">
-      <HintPath>RimWorldAssemblies\UnityEngine.UI.dll</HintPath>
+      <HintPath>$(RimWorld16Managed)\UnityEngine.UI.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Condition="'$(RimWorldVersion)' == '1.6'" Include="UnityEngine.CoreModule">
-      <HintPath>RimWorldAssemblies\UnityEngine.CoreModule.dll</HintPath>
+      <HintPath>$(RimWorld16Managed)\UnityEngine.CoreModule.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Condition="'$(RimWorldVersion)' == '1.6'" Include="UnityEngine.IMGUIModule">
-      <HintPath>RimWorldAssemblies\UnityEngine.IMGUIModule.dll</HintPath>
+      <HintPath>$(RimWorld16Managed)\UnityEngine.IMGUIModule.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Condition="'$(RimWorldVersion)' == '1.6'" Include="UnityEngine.TextRenderingModule">
-      <HintPath>RimWorldAssemblies\UnityEngine.TextRenderingModule.dll</HintPath>
+      <HintPath>$(RimWorld16Managed)\UnityEngine.TextRenderingModule.dll</HintPath>
       <Private>False</Private>
     </Reference>
   </ItemGroup>
@@ -53,6 +54,10 @@
   <ItemGroup>
     <Compile Remove="codex-build\**\*.cs;obj\**\*.cs;bin\**\*.cs" />
   </ItemGroup>
+  <Target Name="ValidateRimWorldTarget" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(RimWorldVersion)' != '1.6' and '$(RimWorldVersion)' != '1.7'" Text="Unsupported RimWorldVersion: $(RimWorldVersion)" />
+    <Error Condition="'$(RimWorldVersion)' == '1.6' and !Exists('$(RimWorld16Managed)\Assembly-CSharp.dll')" Text="RimWorld 1.6 reference assembly not found in $(RimWorld16Managed)." />
+  </Target>
   <Target Name="RemoveHarmonyFromOutput" AfterTargets="Build">
     <Delete Files="$(TargetDir)0Harmony.dll" />
   </Target>
