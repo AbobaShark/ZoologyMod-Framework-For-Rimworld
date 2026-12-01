@@ -894,11 +894,9 @@ namespace ZoologyMod
             if (nursery != null)
             {
                 nursery.ClaimFor(pawn);
-                // Vanilla LayEgg always walks OnCell, which is invalid for
-                // the tree's footprint. Use a Touch-based driver only there.
-                JobDef layDef = nursery.TreeNest
-                    ? DefDatabase<JobDef>.GetNamed("Zoology_LayEggInTreeNest")
-                    : JobDefOf.LayEgg;
+                // Natural nests share the same settings-aware laying driver.
+                // Tree nests require Touch rather than OnCell access.
+                JobDef layDef = DefDatabase<JobDef>.GetNamed("Zoology_LayEggInTreeNest");
                 __result = JobMaker.MakeJob(layDef, nursery);
                 return false;
             }
@@ -919,10 +917,8 @@ namespace ZoologyMod
         }
     }
 
-    // The vanilla egg-laying driver always uses GotoCell(..., OnCell).
-    // Tree nests occupy their anchor plant's tile, which may not be standable.
-    // A bird reaches the nest from the adjacent tile and deposits the actual
-    // CompEggLayer egg without changing its fertilization or parentage.
+    // Natural-nest laying preserves CompEggLayer fertilization and parentage.
+    // Tree nests are reached from an adjacent tile.
     public sealed class JobDriver_LayEggInTreeNest : JobDriver
     {
         public override bool TryMakePreToilReservations(bool errorOnFailed) =>
@@ -933,14 +929,16 @@ namespace ZoologyMod
             this.FailOnDespawnedOrNull(TargetIndex.A);
             this.FailOn(() => !ModConstants.NestAllowed(pawn)
                 || TargetA.Thing is not Building_AnimalNursery nest
-                || !nest.TreeNest || nest.AnchorTree?.Spawned != true
+                || !nest.Nest || nest.TreeNest && nest.AnchorTree?.Spawned != true
                 || nest.IsForbidden(pawn));
-            yield return Toils_Goto.GotoThing(TargetIndex.A, PathEndMode.Touch);
+            yield return Toils_Goto.GotoThing(TargetIndex.A,
+                TargetA.Thing is Building_AnimalNursery target && target.TreeNest
+                    ? PathEndMode.Touch : PathEndMode.OnCell);
             yield return Toils_General.Wait(500);
             yield return Toils_General.Do(() =>
             {
                 CompEggLayer layer = pawn.TryGetComp<CompEggLayer>();
-                if (layer?.CanLayNow != true)
+                if (!ModConstants.NestAllowed(pawn) || layer?.CanLayNow != true)
                     return;
 
                 // ProduceEgg can consume the last fertilization charge, so

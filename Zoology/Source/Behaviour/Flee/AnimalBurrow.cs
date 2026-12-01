@@ -184,6 +184,7 @@ namespace ZoologyMod
                 if (mother.relations == null) return false;
                 foreach (Pawn child in mother.relations.Children)
                     if (child != null && child.MapHeld == Map && InfantOf(child, mother)
+                        && ThingOwnerUtility.GetAnyParent<Building_AnimalBurrow>(child) == null
                         && CanShelterInfant(child))
                         return true;
                 return false;

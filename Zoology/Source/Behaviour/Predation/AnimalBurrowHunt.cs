@@ -254,13 +254,13 @@ namespace ZoologyMod
                     if (!AnimalBurrowHunt.CanExcavateGrave(pawn)) continue;
                     // Do not excavate food when ordinary foraging has an
                     // available meal. Run this bounded vanilla search once.
-                    if (!unified && !checkedNormalFood)
+                    if (!wholeMap && !unified && !checkedNormalFood)
                     {
                         checkedNormalFood = true;
                         normalFoodExists = FoodUtility.TryFindBestFoodSourceFor(
                             pawn, pawn, false, out _, out _);
                     }
-                    if (!unified && normalFoodExists) continue;
+                    if (!wholeMap && !unified && normalFoodExists) continue;
                 }
                 Thing food = AnimalBurrowHunt.FindFood(pawn, shelter);
                 if (food == null) continue;

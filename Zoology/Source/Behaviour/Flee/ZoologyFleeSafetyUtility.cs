@@ -86,8 +86,7 @@ namespace ZoologyMod
                 && !threat.Downed
                 && threat.Awake()
                 && threat.Map != null
-                && threat.Map == prey.Map
-                && !Patch_AnimalFleeFromPredators.IsPassiveTamingCompanion(threat, prey);
+                && threat.Map == prey.Map;
         }
 
         public static bool IsPawnUnderMeleeAttack(Pawn pawn)

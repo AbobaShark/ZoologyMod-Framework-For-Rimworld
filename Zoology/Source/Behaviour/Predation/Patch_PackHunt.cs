@@ -48,10 +48,7 @@ namespace ZoologyMod
                 if (targetThing == null) return;
                 Pawn preyPawn = targetThing as Pawn;
                 if (preyPawn == null) return;
-                if (PredatorFoodChoiceUtility.HumanHuntPolicyEnabled(pawn)
-                    && PredatorFoodChoiceUtility.HumanLastResort(pawn, preyPawn)
-                    && (PredatorFoodChoiceUtility.IsProtectedTamer(pawn, preyPawn)
-                        || PredatorFoodChoiceUtility.HasOtherFoodForHumanHunt(pawn))) return;
+                if (PredatorFoodChoiceUtility.IsProtectedTamer(pawn, preyPawn)) return;
 
                 
                 if (!pawn.RaceProps.herdAnimal) return;
@@ -116,7 +113,8 @@ namespace ZoologyMod
                     if (!CanCandidateReachPackPrey(candidate, preyPawn)) continue;
                     if (PredatorFoodChoiceUtility.HumanHuntPolicyEnabled(candidate)
                         && PredatorFoodChoiceUtility.HumanLastResort(candidate, preyPawn)
-                        && PredatorFoodChoiceUtility.HasOtherFoodForHumanHunt(candidate)) continue;
+                        && (!FoodUtility.IsAcceptablePreyFor(candidate, preyPawn)
+                            || PredatorFoodChoiceUtility.HasOtherFoodForHumanHunt(candidate))) continue;
 
                     
                     try

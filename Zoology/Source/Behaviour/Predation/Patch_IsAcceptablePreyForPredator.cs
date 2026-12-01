@@ -160,7 +160,7 @@ namespace ZoologyMod
             }
         }
 
-        private static bool IsPreyProtectedFromPredatorByFence(Pawn predator, Pawn prey)
+        internal static bool IsPreyProtectedFromPredatorByFence(Pawn predator, Pawn prey)
         {
             if (IsPreyProtectedFromPredatorByFenceFunc == null || predator == null || prey == null)
             {
@@ -204,16 +204,9 @@ namespace ZoologyMod
                     return;
                 }
 
-                if (PredatorFoodChoiceUtility.HumanLastResort(predator, prey))
-                {
-                    __result += PredatorFoodChoiceUtility.HumanPreyScore;
-                    return;
-                }
-
                 float childcareDelta = ChildcareDefenseUtility.GetYoungPreyScoreDelta(predator, prey);
 
-                if ((!LargeMammalPredationUtility.UsesLargeMammalSizing(predator)
-                        && !(predator != null && ZoologyCacheUtility.IsSpectrobionta(predator.def)))
+                if (!LargeMammalPredationUtility.UsesLargeMammalSizing(predator)
                     || prey == null || predator?.kindDef == null || prey.kindDef == null)
                 {
                     // Vanilla 1.7 ranks ordinary predators with static
@@ -250,6 +243,12 @@ namespace ZoologyMod
                     if (!Mathf.Approximately(childcareDelta, 0f))
                         __result += childcareDelta;
                     __result += PredatorFoodChoiceUtility.GetPreyOpportunityAdjustment(predator, prey);
+                    if (PredatorFoodChoiceUtility.HumanLastResort(predator, prey))
+                        __result += PredatorFoodChoiceUtility.HumanPreyScore;
+                    else if (prey?.RaceProps?.Humanlike == true && predator != null
+                        && ZoologyCacheUtility.IsSpectrobionta(predator.def))
+                        __result += LargeMammalPredationUtility.IsPreyProtectedFromPredatorByFence(predator, prey)
+                            ? 18f : 35f;
                     return;
                 }
 
@@ -272,6 +271,8 @@ namespace ZoologyMod
                     __result += childcareDelta;
                 }
                 __result += PredatorFoodChoiceUtility.GetPreyOpportunityAdjustment(predator, prey);
+                if (PredatorFoodChoiceUtility.HumanLastResort(predator, prey))
+                    __result += PredatorFoodChoiceUtility.HumanPreyScore;
             }
             catch (Exception ex)
             {
@@ -824,8 +825,7 @@ namespace ZoologyMod
                 }
 
                 if (predator != null && prey != null
-                    && (PredatorFoodChoiceUtility.HumanLastResort(predator, prey)
-                            && Patch_AnimalFleeFromPredators.IsTamingTarget(prey, predator)
+                    && (PredatorFoodChoiceUtility.ExcludeHumanPrey(predator, prey)
                         || prey.Flying && !predator.Flying && predator.flight?.CanFlyNow != true
                             && !AnimalDefense.IsRanged(predator)))
                 {

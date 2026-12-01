@@ -279,13 +279,13 @@ namespace ZoologyMod
             if (!settings.EnablePredatorDefendCorpse && !settings.EnableAnimalFoodChoice)
                 TryUnpatchHarmonyId("com.abobashark.zoology.naturalfood");
 
-            // Advanced predation uses the food-source hook for last-resort
-            // human prey; the optional food chooser uses both hooks.
+            // Both the strict human-prey policy and the unified chooser
+            // use the food-source and food-job hooks.
             if (!settings.EnableAnimalFoodChoice && !settings.EnableAdvancedPredationLogic)
                 TryUnpatchSpecificMethod(
                     AccessTools.Method(typeof(FoodUtility), nameof(FoodUtility.TryFindBestFoodSourceFor)),
                     AccessTools.Method(typeof(Patch_UnifiedPredatorFoodSource), "Postfix"));
-            if (!settings.EnableAnimalFoodChoice)
+            if (!settings.EnableAnimalFoodChoice && !settings.EnableAdvancedPredationLogic)
                 TryUnpatchSpecificMethod(
                     AccessTools.Method(typeof(JobGiver_GetFood), "TryGiveJob"),
                     AccessTools.Method(typeof(Patch_UnifiedPredatorFoodJobs), "Postfix"));

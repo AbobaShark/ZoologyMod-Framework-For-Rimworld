@@ -571,7 +571,7 @@ namespace ZoologyMod
                         continue;
                     }
 
-                    if (PawnThreatUtility.IsHumanlikeOrMechanoid(threat) && !IsHumanDoingAnimalTamingJob(threat))
+                    if (PawnThreatUtility.IsHumanlikeOrMechanoid(threat))
                     {
                         data.HasHumanlikeThreats = true;
                         AddHumanlikeThreatInfluence(data, threat);
@@ -1529,7 +1529,7 @@ namespace ZoologyMod
                 return false;
             if (PawnThreatUtility.IsHumanlikeOrMechanoid(threat))
             {
-                if (IsHumanDoingAnimalTamingJob(threat)) return false;
+                if (IsAnimalInteractionTarget(threat, prey)) return false;
                 var settings = ZoologyModSettings.Instance;
                 return threat.HostileTo(prey) || (prey.Faction == null
                     && (settings == null || settings.AnimalsFreeFromHumans && settings.GetAnimalsFreeFromHumansFor(prey.def))
@@ -3418,24 +3418,38 @@ namespace ZoologyMod
                 && ZoologyFleeSafetyUtility.IsThreatMeleeAttackingPawn(threat, pawn);
         }
 
-        internal static bool IsTamingTarget(Pawn human, Pawn animal)
-        {
-            Job job = human?.CurJob;
-            return animal != null && human?.RaceProps?.Humanlike == true
-                && job?.def == JobDefOf.Tame
-                && (job.targetA.Pawn == animal || job.targetB.Pawn == animal
-                    || job.targetC.Pawn == animal);
-        }
+        private static bool CanInteractWithTarget(Pawn human, Pawn animal) =>
+            animal?.RaceProps?.Animal == true && human?.RaceProps?.Humanlike == true
+            && human.Spawned && !human.Dead && !human.Downed && !human.Drafted
+            && !human.InMentalState && human.Map == animal.MapHeld
+            && human.CurJob?.targetA.Pawn == animal;
+
+        internal static bool IsTamingTarget(Pawn human, Pawn animal) =>
+            CanInteractWithTarget(human, animal)
+            && human.CurJob.def == JobDefOf.Tame
+            && human.jobs.curDriver is JobDriver_Tame
+            && human.Map.designationManager.DesignationOn(animal, DesignationDefOf.Tame) != null;
+
+        private static bool IsAnimalInteractionTarget(Pawn human, Pawn animal) =>
+            IsTamingTarget(human, animal)
+            || CanInteractWithTarget(human, animal)
+                && human.CurJob.def != JobDefOf.Tame && IsHumanDoingAnimalTamingJob(human);
 
         internal static bool IsPassiveTamingCompanion(Pawn companion, Pawn animal)
         {
             if (companion?.RaceProps?.Animal != true || animal == null
+                || !companion.Spawned || companion.Map != animal.MapHeld
                 || companion.InMentalState || companion.Drafted
-                || HasAggressiveJob(companion)
-                || companion.jobs?.curDriver is JobDriver_Constrict
-                || ProtectYoungUtility.IsProtectYoungJob(companion)) return false;
-            Pawn master = companion.playerSettings?.Master;
-            return IsTamingTarget(master, animal)
+                || companion.playerSettings?.followFieldwork != true) return false;
+            Pawn master = companion.playerSettings.RespectedMaster;
+            if (!IsTamingTarget(master, animal)
+                || master.mindState?.lastJobTag != JobTag.Fieldwork) return false;
+            return !companion.IsFighting() && !HasAggressiveJob(companion)
+                && companion.CurJob?.def != JobDefOf.AttackStatic
+                && companion.jobs?.curDriver is not JobDriver_AnimalStalk
+                && companion.jobs?.curDriver is not JobDriver_Constrict
+                && !ProtectYoungUtility.IsProtectYoungJob(companion)
+                && !IsThreatTargetingPawn(companion, animal)
                 && ThinkNode_ConditionalShouldFollowMaster.ShouldFollowMaster(companion);
         }
 
@@ -3885,7 +3899,7 @@ namespace ZoologyMod
                 return false;
             }
 
-            if (human.RaceProps?.Humanlike == true && IsHumanDoingAnimalTamingJob(human))
+            if (human.RaceProps?.Humanlike == true && IsAnimalInteractionTarget(human, animal))
             {
                 return false;
             }
