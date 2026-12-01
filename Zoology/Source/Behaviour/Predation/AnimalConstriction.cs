@@ -140,6 +140,7 @@ namespace ZoologyMod
         {
             this.FailOnDespawnedOrNull(TargetIndex.A);
             this.FailOn(() => pawn.InMentalState
+                || job.count == 1 && PredatorFoodChoiceUtility.IsProtectedTamer(pawn, TargetA.Pawn)
                 || TargetA.Pawn.Dead || (effect != null && pawn.Position != TargetA.Cell)
                 || !AnimalConstriction.Applicable(pawn, TargetA.Pawn));
             AddFinishAction(_ =>

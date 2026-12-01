@@ -1,0 +1,91 @@
+"""Runtime source contracts for refuge access and last-resort human hunting."""
+from pathlib import Path
+import unittest
+
+SOURCE = Path(__file__).resolve().parents[2] / "Zoology/Source"
+
+
+def read(path):
+    return (SOURCE / path).read_text(encoding="utf-8")
+
+
+def section(src, start, end):
+    return src.split(start, 1)[1].split(end, 1)[0]
+
+
+class RefugeAndHumanHuntContracts(unittest.TestCase):
+    def test_refuge_size_and_temporary_occupancy(self):
+        burrow = read("Behaviour/Flee/AnimalBurrow.cs")
+        self.assertIn("entranceBodySize = MatureBodyUnits(creator)", burrow)
+        self.assertIn("float size = MatureBodyUnits(builder)", burrow)
+        self.assertIn("ZoologySexAdultProfiles.GetForStage(pawn.def, i, pawn.gender)", burrow)
+        refuges = read("Behaviour/Flee/AnimalRefuges.cs")
+        self.assertIn("familiarOnly: wantsSleep", refuges)
+        self.assertIn("CanReuseEventually(pawn, size)", refuges)
+        self.assertIn("job.count == (int)AnimalShelterDigPurpose.FamilyDen", refuges)
+
+    def test_family_nursing_does_not_depend_on_mother_fitting_entrance(self):
+        nursery = read("Behaviour/Childcare/AnimalNursery.cs")
+        family = section(nursery, "private static Job TryFamilyBurrow(", "protected override Job TryGiveJob(")
+        self.assertLess(family.index("den.NeedsFeeding(mother)"), family.index("den.CanHouseFamily(mother)"))
+        self.assertIn("held.HasYoungFor(mother)", family)
+        self.assertIn("Building_AnimalBurrow.CanShelterInfant(child)", family)
+        burrow = read("Behaviour/Flee/AnimalBurrow.cs")
+        self.assertIn("after < Settings.hungerExitThreshold && after <= before", burrow)
+        self.assertIn("AnimalDefense.StartGroundEscape(infant, null, true)", burrow)
+        self.assertIn("food < Settings.foodToReuseShelter", burrow)
+
+    def test_settings_gate_creation_occupancy_and_delivery(self):
+        burrow = read("Behaviour/Flee/AnimalBurrow.cs")
+        self.assertIn("!CanRemain(resident)", burrow)
+        self.assertIn("ModConstants.FamilyDenAllowed(carrier)", burrow)
+        self.assertIn("ModConstants.OrdinaryBurrowAllowed(pawn)", burrow)
+        nursery = read("Behaviour/Childcare/AnimalNursery.cs")
+        self.assertIn("!ModConstants.NestAllowed(pawn)", nursery)
+        self.assertIn("!ModConstants.FamilyDenAllowed(pawn)", nursery)
+        settings = read("ZoologyModSettings.cs")
+        runtime = section(settings, "private int GetRuntimePatchToggleHash()", "public bool GetAnimalsFreeFromHumansFor(")
+        for flag in ("EnableAdvancedReproductiveBehavior", "EnableAdvancedThreatAvoidance",
+                     "EnableWinterDormancy", "EnableWaterHabitatBehavior"):
+            self.assertIn(flag, runtime)
+
+    def test_human_hunt_requires_absence_of_alternatives(self):
+        food = read("Behaviour/Predation/PredatorFoodChoiceUtility.cs")
+        fallback = section(food, "internal static bool TryResolveHumanFallback(", "internal static bool TryFindNonHumanFood(")
+        self.assertLess(fallback.index("TryFindNonHumanFood("), fallback.index("result = human"))
+        self.assertIn("map.listerThings.ThingsMatching(", food)
+        self.assertIn("map.mapPawns.AllPawnsSpawned", food)
+        self.assertIn("FoodUtility.IsAcceptablePreyFor(eater, candidate)", food)
+        self.assertIn("humanFallback || shelterScore > bestScore", food)
+        self.assertIn("humanFallback || fishScore > bestScore", food)
+        self.assertIn("humanFallback || harvestScore > bestScore", food)
+        self.assertIn("humanFallback || forageScore > bestScore", food)
+
+    def test_tamer_is_dynamic_and_specific(self):
+        flee = read("Behaviour/Predation/Patch_AnimalFleeFromDanger.cs")
+        tamer = section(flee, "internal static bool IsTamingTarget(", "private static bool IsHumanDoingAnimalTamingJob(")
+        self.assertIn("job?.def == JobDefOf.Tame", tamer)
+        self.assertIn("job.targetA.Pawn == animal", tamer)
+        self.assertIn("companion.playerSettings?.Master", tamer)
+        self.assertIn("ShouldFollowMaster(companion)", tamer)
+        self.assertIn("HasAggressiveJob(companion)", tamer)
+        prey = read("Behaviour/Predation/Patch_IsAcceptablePreyForPredator.cs")
+        prefix = section(prey, "private static bool Prefix(Pawn predator, Pawn prey", "private static void Postfix(Pawn predator, Pawn prey")
+        self.assertLess(prefix.index("IsTamingTarget(prey, predator)"), prefix.index("TryGetPackHuntHotCachedAcceptablePrey("))
+        self.assertIn("!predIsSpectrobionta && !Find.Storyteller.difficulty.predatorsHuntHumanlikes", prey)
+        pack = read("Behaviour/Predation/Patch_PackHunt.cs")
+        self.assertIn("HasOtherFoodForHumanHunt(candidate)", pack)
+        self.assertIn("IsProtectedTamer(candidate, prey)", pack)
+
+    def test_spectrobionta_are_exempt_from_human_priority(self):
+        food = read("Behaviour/Predation/PredatorFoodChoiceUtility.cs")
+        policy = section(food, "internal static bool HumanLastResort(", "internal static bool HumanHuntPolicyEnabled(")
+        self.assertIn("!ZoologyCacheUtility.IsSpectrobionta(predator.def)", policy)
+        prey = read("Behaviour/Predation/Patch_IsAcceptablePreyForPredator.cs")
+        scoring = section(prey, "public static float GetPreySelectionScore(", "private static float GetPredatorPreySizeFit(")
+        self.assertNotIn("Humanlike", scoring)
+        self.assertIn("GetPreyOpportunityAdjustment(predator, prey)", prey)
+
+
+if __name__ == "__main__":
+    unittest.main()

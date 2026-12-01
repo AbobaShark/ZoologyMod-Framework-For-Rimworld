@@ -1410,6 +1410,10 @@ namespace ZoologyMod
                 hash = hash * 31 + (OrphanedRaidAnimalsBecomeWild ? 1 : 0);
                 hash = hash * 31 + (EnableAnimalBarn ? 1 : 0);
                 hash = hash * 31 + (HideBarnAnimalsFromAnimalTab ? 1 : 0);
+                hash = hash * 31 + (EnableAdvancedReproductiveBehavior ? 1 : 0);
+                hash = hash * 31 + (EnableAdvancedThreatAvoidance ? 1 : 0);
+                hash = hash * 31 + (EnableWinterDormancy ? 1 : 0);
+                hash = hash * 31 + (EnableWaterHabitatBehavior ? 1 : 0);
                 hash = hash * 31 + (EnableCustomFleeDanger ? 1 : 0);
                 hash = hash * 31 + (ShowTreeClimbingIndicator ? 1 : 0);
                 hash = hash * 31 + (EnableIgnoreSmallPetsByRaiders ? 1 : 0);

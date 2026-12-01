@@ -183,6 +183,26 @@ namespace ZoologyMod
             return best;
         }
 
+        internal bool HasPotentialBurrow(Pawn pawn, Danger danger, bool familiarOnly)
+        {
+            float size = Building_AnimalBurrow.MatureBodyUnits(pawn);
+            bool Potential(Building_AnimalBurrow den) =>
+                den != null && den.CanReuseEventually(pawn, size) && !den.IsForbidden(pawn)
+                && pawn.CanReach(den, PathEndMode.OnCell, danger);
+
+            var state = pawn.TryGetComp<CompAnimalStrategyState>();
+            if (state != null)
+            {
+                if (Potential(state.familyBurrow)) return true;
+                for (int i = 0; i < state.familiarBurrows.Count; i++)
+                    if (Potential(state.familiarBurrows[i])) return true;
+            }
+            if (familiarOnly) return false;
+            foreach (Building_AnimalBurrow den in Burrows)
+                if (Potential(den)) return true;
+            return false;
+        }
+
         public bool TryPlan()
         {
             if (budgetTick != GenTicks.TicksGame) { budgetTick = GenTicks.TicksGame; plans = 0; }
@@ -728,24 +748,25 @@ namespace ZoologyMod
             switch ((AnimalShelterDigPurpose)job.count)
             {
                 case AnimalShelterDigPurpose.FamilyDen:
-                    return ModConstants.FamilyDens
-                        && (!ModConstants.IsTamedAnimal(pawn) || ModConstants.TamedFamilyDenBuilding);
+                    return ModConstants.FamilyDenAllowed(pawn);
                 case AnimalShelterDigPurpose.WinterDen:
-                    return ModConstants.WinterDormancy && AnimalWinterDormancy.FactionAllowed(pawn);
+                    return ModConstants.WinterDormancy && AnimalWinterDormancy.FactionAllowed(pawn)
+                        && AnimalWinterDormancy.Winter(pawn, pawn.Map);
                 default:
-                    return ModConstants.AdvancedThreatAvoidance
-                        && (!ModConstants.IsTamedAnimal(pawn) || ModConstants.TamedBurrowDigging);
+                    return ModConstants.OrdinaryBurrowAllowed(pawn);
             }
         }
 
         protected override Job TryGiveJob(Pawn pawn)
         {
             if (!ModConstants.AdvancedThreatAvoidance) return null;
-            bool burrower = DefModExtensionCache<ModExtension_Burrower>.Has(pawn);
+            bool burrower = ModConstants.OrdinaryBurrowAllowed(pawn)
+                && DefModExtensionCache<ModExtension_Burrower>.Has(pawn);
             bool climber = DefModExtensionCache<ModExtension_TreeClimber>.Has(pawn);
-            bool hasFamilyDen = pawn.TryGetComp<CompAnimalStrategyState>()?.familyBurrow
-                ?.IsFamilyDenFor(pawn) == true;
-            bool denSpecies = AnimalOffspringShelter.For(pawn.def) == OffspringShelterMode.DEN;
+            bool hasFamilyDen = ModConstants.FamilyDenAllowed(pawn)
+                && pawn.TryGetComp<CompAnimalStrategyState>()?.familyBurrow?.IsFamilyDenFor(pawn) == true;
+            bool denSpecies = ModConstants.FamilyDenAllowed(pawn)
+                && AnimalOffspringShelter.For(pawn.def) == OffspringShelterMode.DEN;
             if ((!burrower && !climber && !hasFamilyDen && !denSpecies)
                 || !pawn.Spawned || pawn.Downed)
                 return null;
@@ -839,7 +860,8 @@ namespace ZoologyMod
                 return wantsSleep ? JobMaker.MakeJob(
                     DefDatabase<JobDef>.GetNamed("Zoology_EnterBurrow"), reusable) : null;
             }
-            if (ModConstants.IsTamedAnimal(pawn) && !ModConstants.TamedBurrowDigging)
+            if (!ModConstants.OrdinaryBurrowAllowed(pawn)
+                || index.HasPotentialBurrow(pawn, Danger.None, familiarOnly: wantsSleep))
                 return null;
             foreach (IntVec3 c in GenRadial.RadialCellsAround(pawn.Position, 8f, true))
                 if (Diggable(pawn, c) && pawn.CanReserveAndReach(c, PathEndMode.OnCell, Danger.None))
@@ -893,7 +915,8 @@ namespace ZoologyMod
             {
                 if (!JobGiver_AnimalBurrow.CanDigFor(pawn, job)) return;
                 CompAnimalStrategyState state = pawn.TryGetComp<CompAnimalStrategyState>();
-                bool familyOnly = Building_AnimalBurrow.NeedsFamilyBurrow(pawn);
+                bool familyOnly = job.count == (int)AnimalShelterDigPurpose.FamilyDen;
+                if (familyOnly && !Building_AnimalBurrow.NeedsFamilyBurrow(pawn)) return;
                 if (!familyOnly && (state?.burrowReentryAfter ?? 0) > GenTicks.TicksGame)
                     return;
 
@@ -910,6 +933,10 @@ namespace ZoologyMod
                     return;
                 }
 
+                if (job.count == (int)AnimalShelterDigPurpose.Burrow
+                    && index?.HasPotentialBurrow(pawn, Danger.None,
+                        familiarOnly: pawn.needs?.rest?.CurLevelPercentage < 0.3f) == true)
+                    return;
                 ThingDef shelter = Building_AnimalBurrow.SelectDefFor(pawn);
                 if (!JobGiver_AnimalBurrow.Diggable(pawn, TargetA.Cell, shelter))
                     return;

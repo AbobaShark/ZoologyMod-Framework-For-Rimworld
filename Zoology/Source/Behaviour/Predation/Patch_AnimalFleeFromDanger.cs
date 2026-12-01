@@ -1179,6 +1179,7 @@ namespace ZoologyMod
                 && prey != null
                 && predator.RaceProps?.predator == true
                 && predator.Awake()
+                && !IsPassiveTamingCompanion(predator, prey)
                 && !AnimalHuntStrategy.HiddenFrom(predator, prey);
         }
 
@@ -1535,6 +1536,7 @@ namespace ZoologyMod
                     && !ChildcareDefenseUtility.ShouldIgnoreHumanlikeThreatForChildcareProtection(prey, threat));
             }
             if (IsThreatTargetingPawn(threat, prey)) return true;
+            if (IsPassiveTamingCompanion(threat, prey)) return false;
             return IsPredatorThreatSourceForPrey(threat, prey) && IsValidNonTargetPredatorFactionContext(threat, prey)
                 && IsAcceptablePreyForFlee(threat, prey);
         }
@@ -2311,6 +2313,7 @@ namespace ZoologyMod
         {
             fleeJob = null;
             if (pawn == null || threat == null || !threat.Awake()
+                || IsPassiveTamingCompanion(threat, pawn)
                 || (!detectedStalker && AnimalHuntStrategy.HiddenFrom(threat, pawn)))
             {
                 return false;
@@ -3415,6 +3418,27 @@ namespace ZoologyMod
                 && ZoologyFleeSafetyUtility.IsThreatMeleeAttackingPawn(threat, pawn);
         }
 
+        internal static bool IsTamingTarget(Pawn human, Pawn animal)
+        {
+            Job job = human?.CurJob;
+            return animal != null && human?.RaceProps?.Humanlike == true
+                && job?.def == JobDefOf.Tame
+                && (job.targetA.Pawn == animal || job.targetB.Pawn == animal
+                    || job.targetC.Pawn == animal);
+        }
+
+        internal static bool IsPassiveTamingCompanion(Pawn companion, Pawn animal)
+        {
+            if (companion?.RaceProps?.Animal != true || animal == null
+                || companion.InMentalState || companion.Drafted
+                || HasAggressiveJob(companion)
+                || companion.jobs?.curDriver is JobDriver_Constrict
+                || ProtectYoungUtility.IsProtectYoungJob(companion)) return false;
+            Pawn master = companion.playerSettings?.Master;
+            return IsTamingTarget(master, animal)
+                && ThinkNode_ConditionalShouldFollowMaster.ShouldFollowMaster(companion);
+        }
+
         private static bool IsHumanDoingAnimalTamingJob(Pawn human)
         {
             Job curJob = human?.CurJob;
@@ -3942,7 +3966,8 @@ namespace ZoologyMod
                 return false;
             }
 
-            if (!TryGetCarrierExtension(carrier, out extension) || extension.fleeRadius <= 0f)
+            if (IsPassiveTamingCompanion(carrier, prey)
+                || !TryGetCarrierExtension(carrier, out extension) || extension.fleeRadius <= 0f)
             {
                 return false;
             }
@@ -4959,7 +4984,8 @@ namespace ZoologyMod
 
         private static bool IsAcceptablePreyForFlee(Pawn predator, Pawn prey)
         {
-            if (predator == null || prey == null || predator.def == prey.def)
+            if (predator == null || prey == null || predator.def == prey.def
+                || IsPassiveTamingCompanion(predator, prey))
                 return false;
 
             // The observer reacts to physical predation risk, not to the

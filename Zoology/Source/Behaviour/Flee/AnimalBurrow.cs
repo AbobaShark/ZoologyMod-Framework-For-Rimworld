@@ -43,6 +43,57 @@ namespace ZoologyMod
         }
 
         private static float BodyUnits(Pawn pawn) => Math.Max(0.001f, pawn.BodySize);
+
+        internal static float MatureBodyUnits(Pawn pawn)
+        {
+            float size = BodyUnits(pawn);
+            var stages = pawn.RaceProps.lifeStageAges;
+            if (stages == null) return size;
+            for (int i = pawn.ageTracker.CurLifeStageIndex; i < stages.Count; i++)
+            {
+                LifeStageDef stage = stages[i]?.def;
+                if (stage == null) continue;
+                float factor = ZoologySexAdultProfiles.Enabled
+                    ? ZoologySexAdultProfiles.GetForStage(pawn.def, i, pawn.gender)?.bodySizeFactor
+                        ?? stage.bodySizeFactor
+                    : stage.bodySizeFactor;
+                size = Math.Max(size, pawn.RaceProps.baseBodySize * factor);
+            }
+            return size;
+        }
+
+        internal bool CanReuseEventually(Pawn pawn, float size)
+        {
+            if (pawn == null || !Spawned || pawn.Map != Map
+                || (FamilyNeedsDen && familyMother != pawn)) return false;
+            return size <= entranceBodySize + 0.0001f && size <= totalBodyCapacity + 0.0001f;
+        }
+
+        internal bool HasYoungFor(Pawn mother) => mother != null
+            && familyMother == mother && HasDependentYoung;
+
+        internal static bool CanShelterInfant(Pawn baby)
+        {
+            if (baby?.Dead != false || baby.Destroyed) return false;
+            float food = baby.needs?.food?.CurLevelPercentage ?? 1f;
+            var state = baby.TryGetComp<CompAnimalStrategyState>();
+            if (state?.groundEscapeUntilFed == true)
+            {
+                if (food < Settings.foodToReuseShelter) return false;
+                state.groundEscapeUntilFed = false;
+            }
+            return food >= Settings.hungerExitThreshold
+                && (state?.burrowReentryAfter ?? 0) <= GenTicks.TicksGame;
+        }
+
+        private bool FamilyMemberAllowed(Pawn pawn) =>
+            ModConstants.FamilyDenAllowed(familyMother)
+            && (OwnInfant(pawn) || pawn == familyMother && FamilyNeedsDen);
+
+        private bool CanRemain(Pawn pawn) =>
+            AnimalWinterDormancy.IsDormant(pawn)
+            || (OwnInfant(pawn) ? FamilyMemberAllowed(pawn)
+                : FamilyMemberAllowed(pawn) || ModConstants.OrdinaryBurrowAllowed(pawn));
         public bool Contains(Pawn pawn) => pawn != null && innerContainer.Contains(pawn);
         public override AcceptanceReport ClaimableBy(Faction fac) => false;
         // Natural refuges are never player construction projects, even if
@@ -62,7 +113,7 @@ namespace ZoologyMod
         public static ThingDef SelectDefFor(Pawn builder)
         {
             if (builder == null) return null;
-            float size = builder.BodySize;
+            float size = MatureBodyUnits(builder);
             int side = size < 0.5f ? 1 : size < 2f ? 2 : 3;
             bool burrow = DefModExtensionCache<ModExtension_Burrower>.Has(builder);
             string name = burrow
@@ -77,7 +128,7 @@ namespace ZoologyMod
 
         public void InitializeFor(Pawn creator)
         {
-            entranceBodySize = BodyUnits(creator);
+            entranceBodySize = MatureBodyUnits(creator);
             totalBodyCapacity = entranceBodySize * Math.Max(1, def.size.x * def.size.z);
         }
 
@@ -93,13 +144,15 @@ namespace ZoologyMod
 
         internal static bool NeedsFamilyBurrow(Pawn mother)
         {
-            if (!ModConstants.FamilyDens || mother?.gender != Gender.Female
+            if (!ModConstants.FamilyDenAllowed(mother) || mother?.gender != Gender.Female
                 || AnimalOffspringShelter.For(mother.def) != OffspringShelterMode.DEN
                 || mother.relations == null)
                 return false;
             foreach (Pawn child in mother.relations.Children)
                 if (child != null && child.MapHeld == mother.MapHeld
-                    && InfantOf(child, mother))
+                    && InfantOf(child, mother)
+                    && (ThingOwnerUtility.GetAnyParent<Building_AnimalBurrow>(child) != null
+                        || CanShelterInfant(child)))
                     return true;
             return false;
         }
@@ -124,12 +177,14 @@ namespace ZoologyMod
             get
             {
                 Pawn mother = familyMother;
-                if (mother == null || mother.Dead || mother.Destroyed)
+                if (mother == null || mother.Dead || mother.Destroyed
+                    || !ModConstants.FamilyDenAllowed(mother))
                     return false;
                 if (HasDependentYoung) return true;
                 if (mother.relations == null) return false;
                 foreach (Pawn child in mother.relations.Children)
-                    if (child != null && child.MapHeld == Map && InfantOf(child, mother))
+                    if (child != null && child.MapHeld == Map && InfantOf(child, mother)
+                        && CanShelterInfant(child))
                         return true;
                 return false;
             }
@@ -140,7 +195,8 @@ namespace ZoologyMod
 
         public bool CanHouseFamily(Pawn mother)
         {
-            if (mother?.Spawned != true || mother.gender != Gender.Female
+            if (!ModConstants.FamilyDenAllowed(mother)
+                || mother?.Spawned != true || mother.gender != Gender.Female
                 || mother.Map != Map || mother.BodySize > entranceBodySize + 0.0001f
                 || (familyMother != null && familyMother != mother && FamilyNeedsDen))
                 return false;
@@ -153,7 +209,7 @@ namespace ZoologyMod
 
         public bool TryAssignFamily(Pawn mother)
         {
-            if (!ModConstants.FamilyDens || !CanHouseFamily(mother)) return false;
+            if (!ModConstants.FamilyDenAllowed(mother) || !CanHouseFamily(mother)) return false;
             familyMother = mother;
             mother.TryGetComp<CompAnimalStrategyState>()?.Remember(this);
             return true;
@@ -161,10 +217,10 @@ namespace ZoologyMod
 
         public bool TryReceiveCarriedBaby(Pawn carrier)
         {
-            if (!ModConstants.FamilyDens) return false;
+            if (!ModConstants.FamilyDenAllowed(carrier)) return false;
             Pawn baby = carrier?.carryTracker?.CarriedThing as Pawn;
             if (!Spawned || carrier == null || carrier != familyMother
-                || carrier.Map != Map || !OwnInfant(baby))
+                || carrier.Map != Map || !OwnInfant(baby) || !CanShelterInfant(baby))
                 return false;
             // The carrying check is intentionally independent of BodySize:
             // babies may continue growing until they leave the infant stage.
@@ -174,7 +230,7 @@ namespace ZoologyMod
 
         internal bool CanBirthInside(Pawn mother)
         {
-            if (!ModConstants.FamilyDens || !Spawned || !Contains(mother)
+            if (!ModConstants.FamilyDenAllowed(mother) || !Spawned || !Contains(mother)
                 || familyMother != mother
                 || !AnimalWinterDormancy.MaternityDenning(mother))
                 return false;
@@ -201,7 +257,7 @@ namespace ZoologyMod
 
         internal bool ReceiveNewborn(Pawn mother, Pawn baby)
         {
-            if (!Spawned || !Contains(mother) || !InfantOf(baby, mother)
+            if (!ModConstants.FamilyDenAllowed(mother) || !Spawned || !Contains(mother) || !InfantOf(baby, mother)
                 || baby.holdingOwner != null || !baby.Spawned || baby.Map != Map)
                 return false;
             IntVec3 position = baby.Position;
@@ -232,7 +288,8 @@ namespace ZoologyMod
         public bool NeedsFeeding(Pawn mother)
         {
             if (mother != familyMother || mother?.Spawned != true || !Spawned
-                || mother.needs?.food?.CurLevelPercentage < 0.55f)
+                || !ModConstants.FamilyDenAllowed(mother)
+                || !AnimalLactationUtility.CanMotherFeed(mother))
                 return false;
             for (int i = 0; i < innerContainer.Count; i++)
                 if (innerContainer[i] is Pawn infant && OwnInfant(infant)
@@ -362,16 +419,16 @@ namespace ZoologyMod
             if (acceptingPawn != null && thing == acceptingPawn)
                 return base.Accepts(thing);
             if (thing is not Pawn pawn || pawn.Dead || Contains(pawn)
-                || (!ModConstants.AdvancedThreatAvoidance
+                || (OwnInfant(pawn) && (!FamilyMemberAllowed(pawn) || !CanShelterInfant(pawn)))
+                || (!FamilyMemberAllowed(pawn) && !ModConstants.OrdinaryBurrowAllowed(pawn)
                     && !AnimalWinterDormancy.CanUseWinterDen(pawn))
-                || (!ModConstants.FamilyDens && OwnInfant(pawn))
                 || !AnimalDefense.CanUseShelter(pawn)
                 || (pawn.TryGetComp<CompAnimalStrategyState>()?.burrowReentryAfter ?? 0)
                     > GenTicks.TicksGame
                 || !SafeToJoin(pawn))
                 return false;
 
-            bool maternalWinter = ModConstants.FamilyDens
+            bool maternalWinter = ModConstants.FamilyDenAllowed(pawn)
                 && AnimalWinterDormancy.CanEnter(pawn)
                 && AnimalWinterDormancy.MaternityDenning(pawn);
             if (maternalWinter && !CanHouseFamily(pawn))
@@ -420,7 +477,7 @@ namespace ZoologyMod
                 return false;
 
             bool winterEntry = AnimalWinterDormancy.CanEnter(pawn);
-            bool maternalWinter = ModConstants.FamilyDens && winterEntry
+            bool maternalWinter = ModConstants.FamilyDenAllowed(pawn) && winterEntry
                 && AnimalWinterDormancy.MaternityDenning(pawn);
 
             for (int i = innerContainer.Count - 1; i >= 0; i--)
@@ -459,10 +516,10 @@ namespace ZoologyMod
             }
             AnimalDefense.InvalidatePrey(pawn, Map);
 
-            if (pawn.relations != null)
+            if (ModConstants.FamilyDenAllowed(pawn) && pawn.relations != null)
                 foreach (Pawn infant in pawn.relations.Children)
                     if (infant?.Spawned == true && infant.Map == Map
-                        && InfantOf(infant, pawn)
+                        && InfantOf(infant, pawn) && CanShelterInfant(infant)
                         && infant.Position.InHorDistOf(Position, Settings.searchRadius)
                         && AnimalDefense.CanUseShelter(infant)
                         && !ZoologyFleeSafetyUtility.IsPawnUnderMeleeAttack(infant)
@@ -659,24 +716,15 @@ namespace ZoologyMod
             }
 
             if (!this.IsHashIntervalTick(250)) return;
-            // Do not strand previously sheltered pawns after either switch
-            // is disabled. Winter dormancy is independent and can retain its
-            // occupants; everyone else returns to the map safely.
-            bool disableShelter = !ModConstants.AdvancedThreatAvoidance
-                || (!ModConstants.AdvancedReproduction && familyMother != null);
-            if ((disableShelter || !ModConstants.WinterDormancy)
-                && innerContainer.Count > 0)
-            {
-                for (int i = innerContainer.Count - 1; i >= 0; i--)
-                {
-                    if (innerContainer[i] is not Pawn resident) continue;
-                    bool wasDormant = resident.TryGetComp<CompAnimalStrategyState>()
-                        ?.inWinterDormancy == true;
-                    if ((disableShelter && !AnimalWinterDormancy.IsDormant(resident))
-                        || (!ModConstants.WinterDormancy && wasDormant))
-                        Drop(resident);
-                }
-            }
+            if (familyMother != null && HasDependentYoung
+                && !ModConstants.FamilyDenAllowed(familyMother) && Contains(familyMother))
+                Drop(familyMother);
+            for (int i = innerContainer.Count - 1; i >= 0; i--)
+                if (innerContainer[i] is Pawn resident
+                    && (!CanRemain(resident)
+                        || (!ModConstants.WinterDormancy
+                            && resident.TryGetComp<CompAnimalStrategyState>()?.inWinterDormancy == true)))
+                    Drop(resident);
             for (int i = innerContainer.Count - 1; i >= 0; i--)
             {
                 if (i >= innerContainer.Count) continue;
@@ -689,14 +737,27 @@ namespace ZoologyMod
                     Drop(pawn);
             }
 
-            // A real mother shelters and nurses her young without duplicating
-            // their physiology or creating nutrients.
-            for (int i = 0; i < innerContainer.Count; i++)
-                if (innerContainer[i] is Pawn infant && ChildcareUtility.IsAnimalChild(infant)
-                    && infant.needs?.food?.CurLevelPercentage < 0.7f
-                    && ChildcareUtility.TryGetKnownBiologicalMother(infant, out Pawn mom)
-                    && Contains(mom))
+            for (int i = innerContainer.Count - 1; i >= 0; i--)
+            {
+                if (innerContainer[i] is not Pawn infant || infant.Dead
+                    || !AnimalLifeStageUtility.IsAnimalInfantLifeStage(infant.ageTracker?.CurLifeStage))
+                    continue;
+                ChildcareUtility.TryGetKnownBiologicalMother(infant, out Pawn mom);
+                float before = infant.needs?.food?.CurLevelPercentage ?? 1f;
+                bool motherPresent = mom != null && !mom.Dead && !mom.Destroyed
+                    && mom.MapHeld == Map;
+                if (motherPresent && before < 0.7f && AnimalLactationUtility.CanMotherFeed(mom)
+                    && (Contains(mom) || mom.Spawned && IsFamilyDenFor(mom)
+                        && mom.Position.InHorDistOf(Position, 4f)))
                     AnimalLactationUtility.SuckleFromLactatingPawn(infant, mom, 250);
+
+                float after = infant.needs?.food?.CurLevelPercentage ?? 1f;
+                if (!motherPresent || after < Settings.hungerExitThreshold && after <= before)
+                {
+                    if (Drop(infant))
+                        AnimalDefense.StartGroundEscape(infant, null, true);
+                }
+            }
 
             if (HasAnyContents)
             {

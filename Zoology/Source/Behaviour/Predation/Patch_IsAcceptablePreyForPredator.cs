@@ -96,11 +96,7 @@ namespace ZoologyMod
                 + VulnerabilityScore * vulnerability
                 - distance;
 
-            if (prey.RaceProps?.Humanlike == true)
-            {
-                score -= 35f;
-            }
-            else if (IsPreyProtectedFromPredatorByFence(predator, prey))
+            if (IsPreyProtectedFromPredatorByFence(predator, prey))
             {
                 score -= 17f;
             }
@@ -208,9 +204,17 @@ namespace ZoologyMod
                     return;
                 }
 
+                if (PredatorFoodChoiceUtility.HumanLastResort(predator, prey))
+                {
+                    __result += PredatorFoodChoiceUtility.HumanPreyScore;
+                    return;
+                }
+
                 float childcareDelta = ChildcareDefenseUtility.GetYoungPreyScoreDelta(predator, prey);
 
-                if (!LargeMammalPredationUtility.UsesLargeMammalSizing(predator) || prey == null || predator?.kindDef == null || prey.kindDef == null)
+                if ((!LargeMammalPredationUtility.UsesLargeMammalSizing(predator)
+                        && !(predator != null && ZoologyCacheUtility.IsSpectrobionta(predator.def)))
+                    || prey == null || predator?.kindDef == null || prey.kindDef == null)
                 {
                     // Vanilla 1.7 ranks ordinary predators with static
                     // PawnKindDef.combatPower and lifeStage.bodySizeFactor,
@@ -679,6 +683,7 @@ namespace ZoologyMod
                 || predator.Dead || prey.Dead || predator.RaceProps.predator != true || predator.kindDef == null || prey.kindDef == null
                 || !prey.RaceProps.IsFlesh || !prey.RaceProps.canBePredatorPrey
                 || !Find.Storyteller.difficulty.predatorsHuntHumanlikes && prey.RaceProps.Humanlike
+                    && !ZoologyCacheUtility.IsSpectrobionta(predator.def)
                 || CannotChewUtility.IsPreyTooLargeForPredator(predator, prey) || IsMammalBaby(predator)) return false;
             if (ChildcareUtility.HasChildcareExtension(predator) && ChildcareUtility.HasChildcareExtension(prey)
                 && ZoologyCacheUtility.AreCrossbreedRelated(predator.def, prey.def)) return false;
@@ -818,6 +823,16 @@ namespace ZoologyMod
                     return true;
                 }
 
+                if (predator != null && prey != null
+                    && (PredatorFoodChoiceUtility.HumanLastResort(predator, prey)
+                            && Patch_AnimalFleeFromPredators.IsTamingTarget(prey, predator)
+                        || prey.Flying && !predator.Flying && predator.flight?.CanFlyNow != true
+                            && !AnimalDefense.IsRanged(predator)))
+                {
+                    __result = false;
+                    return false;
+                }
+
                 int currentTick = Find.TickManager?.TicksGame ?? 0;
                 EnsureRuntimeCacheState(currentTick);
 
@@ -942,7 +957,7 @@ namespace ZoologyMod
                     return false;
                 }
 
-                if (!Find.Storyteller.difficulty.predatorsHuntHumanlikes && prey.RaceProps.Humanlike)
+                if (!predIsSpectrobionta && !Find.Storyteller.difficulty.predatorsHuntHumanlikes && prey.RaceProps.Humanlike)
                 {
                     __result = false;
                     StoreAcceptablePreyResult(predator, prey, false, usePackHuntHotCache, currentTick);

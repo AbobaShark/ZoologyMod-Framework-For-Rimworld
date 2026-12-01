@@ -202,7 +202,14 @@ namespace ZoologyMod
             return TryPlanFoodJob(pawn, out _);
         }
 
-        internal static Job TryPlanFoodJob(Pawn pawn, out float selectedScore)
+        private static IEnumerable<Thing> AllFoodShelters(AnimalRefugeMapComponent index)
+        {
+            foreach (var burrow in index.Burrows) if (burrow.Spawned) yield return burrow;
+            foreach (var nest in index.Nurseries) if (nest.Spawned) yield return nest;
+            foreach (var grave in index.Graves) if (grave.Spawned) yield return grave;
+        }
+
+        internal static Job TryPlanFoodJob(Pawn pawn, out float selectedScore, bool wholeMap = false)
         {
             selectedScore = float.NegativeInfinity;
             bool unified = AnimalBurrowHunt.UsesUnifiedShelterFood(pawn);
@@ -210,7 +217,7 @@ namespace ZoologyMod
             bool nestsEnabled = ModConstants.AdvancedReproduction;
             if (!refugeEnabled && !nestsEnabled) return null;
             if (pawn?.Spawned != true || pawn.Downed || pawn.InMentalState
-                || pawn.needs?.food?.CurLevelPercentage >= 0.3f
+                || (!wholeMap && pawn.needs?.food?.CurLevelPercentage >= 0.3f)
                 || MammalBabyCache.ShouldUseBabyFoodRules(pawn)
                 || (!pawn.RaceProps.predator && !AnimalBurrowHunt.CanDig(pawn)
                     && !AnimalBurrowHunt.CanRaidNests(pawn))
@@ -220,15 +227,17 @@ namespace ZoologyMod
             CompAnimalStrategyState state = pawn.TryGetComp<CompAnimalStrategyState>();
             AnimalRefugeMapComponent index = pawn.Map.GetComponent<AnimalRefugeMapComponent>();
             if (state == null || index == null
-                || state.nextBurrowHuntPlan > GenTicks.TicksGame || !index.TryPlan())
+                || (!wholeMap && (state.nextBurrowHuntPlan > GenTicks.TicksGame || !index.TryPlan())))
                 return null;
-            state.nextBurrowHuntPlan = GenTicks.TicksGame + 600;
+            if (!wholeMap) state.nextBurrowHuntPlan = GenTicks.TicksGame + 600;
             Thing bestShelter = null, bestFood = null;
             float bestRank = float.NegativeInfinity;
             int checkedCandidates = 0;
             bool checkedNormalFood = false, normalFoodExists = false;
-            foreach (Thing shelter in index.Nearby(pawn.Position,
-                (int)Building_AnimalBurrow.Settings.searchRadius))
+            IEnumerable<Thing> shelters = wholeMap
+                ? AllFoodShelters(index)
+                : index.Nearby(pawn.Position, (int)Building_AnimalBurrow.Settings.searchRadius);
+            foreach (Thing shelter in shelters)
             {
                 if (shelter is not Building_AnimalBurrow
                     && shelter is not Building_AnimalNursery
@@ -260,7 +269,7 @@ namespace ZoologyMod
                     : -distance;
                 if (rank <= bestRank)
                     continue;
-                if (++checkedCandidates > ZoologyTickLimiter.Refuges.MaxPathCandidates)
+                if (!wholeMap && ++checkedCandidates > ZoologyTickLimiter.Refuges.MaxPathCandidates)
                     break;
                 if (!pawn.CanReserveAndReach(shelter, PathEndMode.Touch, Danger.Some))
                     continue;

@@ -563,8 +563,14 @@ namespace ZoologyMod
     {
         static void Prefix(Pawn ___pawn, ref Job newJob)
         {
-            if (newJob?.def != JobDefOf.PredatorHunt || !(newJob.targetA.Thing is Pawn prey)
-                || AnimalHuntStrategy.For(___pawn) != PredationStrategy.Ambush) return;
+            if (newJob?.def != JobDefOf.PredatorHunt || !(newJob.targetA.Thing is Pawn prey))
+                return;
+            if (PredatorFoodChoiceUtility.IsProtectedTamer(___pawn, prey))
+            {
+                newJob = JobMaker.MakeJob(JobDefOf.Wait, ZoologyTickLimiter.Pursuit.StopPredatorWaitTicks);
+                return;
+            }
+            if (AnimalHuntStrategy.For(___pawn) != PredationStrategy.Ambush) return;
             if (ZoologyPursuitGameComponent.Instance?.IsPairBlockedNow(___pawn, prey) == true) return;
             CompAnimalStrategyState state = ___pawn.TryGetComp<CompAnimalStrategyState>();
             if (state == null || (state.ambushPrey == prey && state.ambushUntil > GenTicks.TicksGame)) return;
@@ -601,6 +607,24 @@ namespace ZoologyMod
 
         static void Postfix(Pawn ___pawn)
         {
+            Job current = ___pawn?.CurJob;
+            if (current?.def == JobDefOf.Tame && ___pawn.RaceProps?.Humanlike == true)
+            {
+                Pawn animal = current.targetA.Pawn ?? current.targetB.Pawn ?? current.targetC.Pawn;
+                if (animal?.RaceProps?.Animal == true && animal.CurJob is Job animalJob)
+                {
+                    bool hunt = PredatorFoodChoiceUtility.IsProtectedTamer(animal, ___pawn)
+                        && animalJob.targetA.Pawn == ___pawn
+                        && (AnimalHuntStrategy.IsHunt(animal, ___pawn)
+                            || animal.jobs.curDriver is JobDriver_AnimalStalk);
+                    Pawn fleeThreat = animalJob.targetB.Pawn;
+                    bool flee = Patch_AnimalFleeFromPredators.Prepare()
+                        && animalJob.def == JobDefOf.Flee
+                        && (fleeThreat == ___pawn || Patch_AnimalFleeFromPredators.IsPassiveTamingCompanion(fleeThreat, animal));
+                    if (hunt || flee)
+                        animal.jobs.EndCurrentJob(JobCondition.InterruptForced, false);
+                }
+            }
             var state = ___pawn?.TryGetComp<CompAnimalStrategyState>();
             if (state != null && AnimalHuntStrategy.IsFleeing(___pawn.CurJob))
             {
@@ -631,7 +655,8 @@ namespace ZoologyMod
         protected override IEnumerable<Toil> MakeNewToils()
         {
             this.FailOnDespawnedOrNull(TargetIndex.A);
-            this.FailOn(() => pawn.Downed || pawn.InMentalState || TargetA.Pawn.Dead);
+            this.FailOn(() => pawn.Downed || pawn.InMentalState || TargetA.Pawn.Dead
+                || PredatorFoodChoiceUtility.IsProtectedTamer(pawn, TargetA.Pawn));
             Toil stalk = new Toil { defaultCompleteMode = ToilCompleteMode.Never };
             stalk.initAction = () =>
             {

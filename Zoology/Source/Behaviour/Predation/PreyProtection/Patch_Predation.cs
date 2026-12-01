@@ -928,6 +928,8 @@ namespace ZoologyMod
                 && target.Spawned
                 && predator.Map != null
                 && target.Map == predator.Map
+                && !(PredatorFoodChoiceUtility.HumanLastResort(predator, target)
+                    && Patch_AnimalFleeFromPredators.IsTamingTarget(target, predator))
                 && !ChildcareDefenseUtility.ShouldBlockProtectedYoungPredation(predator, target);
         }
 

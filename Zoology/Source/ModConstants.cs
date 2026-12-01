@@ -129,6 +129,13 @@ namespace ZoologyMod
         public static bool TamedFamilyDenBuilding => FamilyDens
             && (Settings?.AllowTamedAnimalFamilyDens ?? DefaultAllowTamedAnimalFamilyDens);
 
+        internal static bool OrdinaryBurrowAllowed(Pawn pawn) => pawn != null
+            && AdvancedThreatAvoidance && (!IsTamedAnimal(pawn) || TamedBurrowDigging);
+        internal static bool FamilyDenAllowed(Pawn mother) => mother != null
+            && FamilyDens && (!IsTamedAnimal(mother) || TamedFamilyDenBuilding);
+        internal static bool NestAllowed(Pawn pawn) => pawn != null
+            && AdvancedReproduction && (!IsTamedAnimal(pawn) || TamedNestBuilding);
+
         public static float SmallPetBodySizeThreshold => Settings?.SmallPetBodySizeThreshold ?? DefaultSmallPetBodySizeThreshold;
         public static float SafePredatorBodySizeThreshold => Settings?.SafePredatorBodySizeThreshold ?? DefaultSafePredatorBodySizeThreshold;
         public static float SafeNonPredatorBodySizeThreshold => Settings?.SafeNonPredatorBodySizeThreshold ?? DefaultSafeNonPredatorBodySizeThreshold;

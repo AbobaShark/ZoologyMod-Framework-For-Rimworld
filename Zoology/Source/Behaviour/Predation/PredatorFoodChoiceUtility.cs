@@ -14,6 +14,123 @@ namespace ZoologyMod
     internal static class PredatorFoodChoiceUtility
     {
         private const float FoodBaseline = 300f;
+        internal const float HumanPreyScore = -1000000f;
+
+        internal static bool HumanLastResort(Pawn predator, Pawn prey) =>
+            predator?.RaceProps?.predator == true && prey?.RaceProps?.Humanlike == true
+            && !ZoologyCacheUtility.IsSpectrobionta(predator.def);
+
+        internal static bool HumanHuntPolicyEnabled(Pawn predator) =>
+            predator?.Spawned == true && predator.RaceProps?.predator == true
+            && !predator.Downed && !predator.InMentalState
+            && !MammalBabyCache.ShouldUseBabyFoodRules(predator)
+            && !ZoologyCacheUtility.IsSpectrobionta(predator.def)
+            && Patch_IsAcceptablePreyForPredator.Prepare();
+
+        internal static bool IsProtectedTamer(Pawn predator, Pawn human) =>
+            HumanLastResort(predator, human) && Patch_IsAcceptablePreyForPredator.Prepare()
+            && Patch_AnimalFleeFromPredators.IsTamingTarget(human, predator);
+
+        private static Pawn FindLastResortHuman(Pawn eater, bool allowForbidden, bool ignoreReservations)
+        {
+            if (!Find.Storyteller.difficulty.predatorsHuntHumanlikes) return null;
+            Pawn best = null;
+            float bestScore = float.NegativeInfinity;
+            var pawns = eater.Map.mapPawns.AllPawnsSpawned;
+            for (int i = 0; i < pawns.Count; i++)
+            {
+                Pawn human = pawns[i];
+                if (human?.RaceProps?.Humanlike != true || human.Dead || human.Destroyed
+                    || IsProtectedTamer(eater, human)
+                    || (!allowForbidden && human.IsForbidden(eater))
+                    || !FoodUtility.IsAcceptablePreyFor(eater, human)) continue;
+                float score = ScoreLivePrey(eater, human);
+                if (!(score > bestScore) || !eater.CanReach(human, PathEndMode.ClosestTouch, Danger.Deadly)
+                    || (!ignoreReservations && !eater.CanReserve(human))) continue;
+                best = human;
+                bestScore = score;
+            }
+            return best;
+        }
+
+        internal static bool TryResolveHumanFallback(Pawn eater, Pawn human, bool desperate,
+            bool allowCorpse, bool allowForbidden, bool ignoreReservations, out Thing result, out ThingDef resultDef)
+        {
+            result = null;
+            resultDef = null;
+            if (!HumanHuntPolicyEnabled(eater) || PredationHarmonyPatches.ShouldBlockLivePreyHunt(eater))
+                return false;
+            bool replacingHuman = human != null;
+            if (human == null || IsProtectedTamer(eater, human))
+                human = FindLastResortHuman(eater, allowForbidden, ignoreReservations);
+            if (human == null && !replacingHuman) return false;
+            if (TryFindNonHumanFood(eater, desperate, allowCorpse, allowForbidden, ignoreReservations,
+                out result, out resultDef)) return true;
+            if (human == null) return false;
+            result = human;
+            resultDef = FoodUtility.GetFinalIngestibleDef(human);
+            return resultDef != null;
+        }
+
+        internal static bool TryFindNonHumanFood(Pawn eater, bool desperate, bool allowCorpse,
+            bool allowForbidden, bool ignoreReservations, out Thing best, out ThingDef bestDef)
+        {
+            best = null;
+            bestDef = null;
+            Map map = eater.Map;
+            if (map == null) return false;
+            float bestScore = float.NegativeInfinity;
+            var scavenger = DefModExtensionCache<ModExtension_IsScavenger>.Get(eater.def);
+            bool scavengingEnabled = ZoologyModSettings.Instance?.EnableScavengering ?? true;
+            List<Thing> foods = map.listerThings.ThingsMatching(
+                ThingRequest.ForGroup(ThingRequestGroup.FoodSource));
+            for (int i = 0; i < foods.Count; i++)
+            {
+                Thing candidate = foods[i];
+                if (candidate == null || !candidate.Spawned || candidate.Destroyed
+                    || candidate is Pawn || candidate is Corpse && !allowCorpse
+                    || candidate.def?.IsNutritionGivingIngestible != true
+                    || candidate.def.IsDrug || !candidate.IngestibleNow
+                    || (!allowForbidden && candidate.IsForbidden(eater))
+                    || !eater.WillEat(candidate, eater, true, false))
+                    continue;
+                bool scavenging = candidate is Corpse && scavenger != null && scavengingEnabled;
+                if (candidate.IsDessicated() && !(scavenging && scavenger.allowVeryRotten)
+                    || !desperate && candidate.IsNotFresh() && !scavenging) continue;
+                ThingDef def = FoodUtility.GetFinalIngestibleDef(candidate);
+                if (def == null) continue;
+                float score = ScorePreparedFood(eater, candidate, def, candidate.Position);
+                if (!(score > bestScore) || !eater.CanReach(candidate, PathEndMode.OnCell, Danger.Deadly)
+                    || (!ignoreReservations && !eater.CanReserve(candidate))) continue;
+                best = candidate;
+                bestDef = def;
+                bestScore = score;
+            }
+
+            var pawns = map.mapPawns.AllPawnsSpawned;
+            for (int i = 0; i < pawns.Count; i++)
+            {
+                Pawn candidate = pawns[i];
+                if (candidate == eater || candidate.Dead || candidate.Destroyed
+                    || candidate.RaceProps.Humanlike
+                    || (!allowForbidden && candidate.IsForbidden(eater))
+                    || candidate.Flying && !eater.Flying && eater.flight?.CanFlyNow != true
+                        && !AnimalDefense.IsRanged(eater)
+                    || AnimalDefense.BlocksMelee(eater, candidate)
+                    || !FoodUtility.IsAcceptablePreyFor(eater, candidate))
+                    continue;
+                float score = ScoreLivePrey(eater, candidate);
+                if (!(score > bestScore)
+                    || !eater.CanReach(candidate, PathEndMode.ClosestTouch, Danger.Deadly)
+                    || (!ignoreReservations && !eater.CanReserve(candidate))) continue;
+                ThingDef def = FoodUtility.GetFinalIngestibleDef(candidate);
+                if (def == null) continue;
+                best = candidate;
+                bestDef = def;
+                bestScore = score;
+            }
+            return best != null && bestDef != null;
+        }
         internal const int WildForageMinStack = 2;
         internal const int WildForageMaxStack = 5;
         internal const int WildForageWorkTicks = 240;
@@ -463,7 +580,7 @@ namespace ZoologyMod
             return HarvestWorkRate(eater, plant) > 0f;
         }
 
-        internal static Job TryFindHarvestJob(Pawn eater, out float score)
+        internal static Job TryFindHarvestJob(Pawn eater, out float score, bool wholeMap = false)
         {
             score = float.NegativeInfinity;
             if (!CanHarvest(eater))
@@ -472,12 +589,30 @@ namespace ZoologyMod
                 eater.Position, eater.Map,
                 ThingRequest.ForGroup(ThingRequestGroup.HarvestablePlant),
                 PathEndMode.Touch, TraverseParms.For(eater),
-                HarvestRadius, thing => ValidHarvestPlant(eater, thing));
+                wholeMap ? eater.Map.Size.LengthHorizontal : HarvestRadius,
+                thing => ValidHarvestPlant(eater, thing));
             if (target is not Plant plant)
                 return null;
             score = ScoreHarvestPlant(eater, plant);
             JobDef harvest = DefDatabase<JobDef>.GetNamedSilentFail("Zoology_AnimalHarvest");
             return harvest != null ? JobMaker.MakeJob(harvest, plant) : null;
+        }
+
+        internal static bool HasOtherFoodForHumanHunt(Pawn eater)
+        {
+            if (TryFindNonHumanFood(eater, true, true, false, false, out _, out _))
+                return true;
+            if (!FoodChoiceEnabled) return false;
+            if (AnimalBurrowHunt.UsesUnifiedShelterFood(eater)
+                && JobGiver_ExcavateAnimalBurrow.TryPlanFoodJob(eater, out _, true) != null)
+                return true;
+            if (ModsConfig.OdysseyActive && eater.RaceProps.canFishForFood
+                && eater.Map?.waterBodyTracker?.AnyBodyContainsFish == true
+                && eater.GetStatValue(StatDefOf.FishingSpeed) > 0f
+                && JobGiver_GetFood.TryFindFishJob(eater) != null)
+                return true;
+            return TryFindHarvestJob(eater, out _, true) != null
+                || TryFindWildForageJob(eater, out _) != null;
         }
 
         internal static Job TryFindWildForageJob(Pawn eater, out float score)
@@ -545,16 +680,16 @@ namespace ZoologyMod
     [HarmonyPatch(typeof(FoodUtility), nameof(FoodUtility.TryFindBestFoodSourceFor))]
     internal static class Patch_UnifiedPredatorFoodSource
     {
-        static void Postfix(Pawn getter, Pawn eater, bool forceScanWholeMap,
+        static void Postfix(Pawn getter, Pawn eater, bool desperate, bool forceScanWholeMap,
             bool allowCorpse, bool allowForbidden, bool ignoreReservations,
             ref bool __result, ref Thing foodSource, ref ThingDef foodDef)
         {
             if (getter != eater || eater?.RaceProps?.Animal != true)
                 return;
-            ZoologyModSettings settings = ZoologyModSettings.Instance;
-            if (settings?.DisableAllRuntimePatches == true || !PredatorFoodChoiceUtility.FoodChoiceEnabled)
-                return;
-            if (PredatorFoodChoiceUtility.TryPreferNearbyFood(eater, foodSource,
+            bool choice = PredatorFoodChoiceUtility.FoodChoiceEnabled;
+            bool strict = PredatorFoodChoiceUtility.HumanHuntPolicyEnabled(eater);
+            if (!choice && !strict) return;
+            if (choice && PredatorFoodChoiceUtility.TryPreferNearbyFood(eater, foodSource,
                 foodDef, allowCorpse, allowForbidden, ignoreReservations,
                 out Thing better, out ThingDef betterDef))
             {
@@ -562,6 +697,23 @@ namespace ZoologyMod
                 foodDef = betterDef;
                 __result = true;
             }
+            if (strict && foodSource is Pawn human && PredatorFoodChoiceUtility.HumanLastResort(eater, human))
+            {
+                __result = PredatorFoodChoiceUtility.TryResolveHumanFallback(eater, human, desperate,
+                    allowCorpse, allowForbidden, ignoreReservations, out foodSource, out foodDef);
+                return;
+            }
+
+            if (strict && foodSource == null && (desperate || forceScanWholeMap)
+                && PredatorFoodChoiceUtility.TryResolveHumanFallback(eater, null, desperate,
+                    allowCorpse, allowForbidden, ignoreReservations, out Thing fallback, out ThingDef fallbackDef))
+            {
+                foodSource = fallback;
+                foodDef = fallbackDef;
+                __result = true;
+                return;
+            }
+
             if (!PredatorFoodChoiceUtility.EnabledFor(eater)
                 || foodSource is Pawn || PredationHarmonyPatches.ShouldBlockLivePreyHunt(eater))
                 return;
@@ -584,6 +736,15 @@ namespace ZoologyMod
             float preyScore = PredatorFoodChoiceUtility.ScoreLivePrey(eater, prey);
             if (preyScore <= foodScore)
                 return;
+            if (strict && PredatorFoodChoiceUtility.HumanLastResort(eater, prey))
+            {
+                // A viable non-human food source always wins over a human,
+                // independently of the numerical scores.
+                if (foodSource != null) return;
+                __result = PredatorFoodChoiceUtility.TryResolveHumanFallback(eater, prey, desperate,
+                    allowCorpse, allowForbidden, ignoreReservations, out foodSource, out foodDef);
+                return;
+            }
             foodSource = prey;
             foodDef = FoodUtility.GetFinalIngestibleDef(prey);
             __result = true;
@@ -625,16 +786,24 @@ namespace ZoologyMod
                     __result = JobMaker.MakeJob(animalHarvest, vanillaPlant);
             }
 
+            bool humanFallback = __result?.def == JobDefOf.PredatorHunt
+                && PredatorFoodChoiceUtility.HumanLastResort(pawn, __result.targetA.Pawn);
+            if (humanFallback && Patch_AnimalFleeFromPredators.IsTamingTarget(__result.targetA.Pawn, pawn))
+            {
+                __result = null;
+                humanFallback = false;
+            }
             float bestScore = PredatorFoodChoiceUtility.ScoreFoodJob(pawn, __result);
             if (AnimalBurrowHunt.UsesUnifiedShelterFood(pawn)
-                && pawn.needs.food.CurLevelPercentage < 0.3f && bestScore < 1000f)
+                && (humanFallback || pawn.needs.food.CurLevelPercentage < 0.3f) && bestScore < 1000f)
             {
                 Job shelterJob = JobGiver_ExcavateAnimalBurrow.TryPlanFoodJob(pawn,
-                    out float shelterScore);
-                if (shelterJob != null && shelterScore > bestScore)
+                    out float shelterScore, humanFallback);
+                if (shelterJob != null && (humanFallback || shelterScore > bestScore))
                 {
                     __result = shelterJob;
                     bestScore = shelterScore;
+                    humanFallback = false;
                 }
             }
 
@@ -646,45 +815,47 @@ namespace ZoologyMod
                 // the allocation-heavy vanilla search unless it can beat the
                 // current alternative even before travel distance.
                 float fishingSpeed = pawn.GetStatValue(StatDefOf.FishingSpeed);
-                if (fishingSpeed > 0f && 300f - 150f / fishingSpeed > bestScore)
+                if (fishingSpeed > 0f && (humanFallback || 300f - 150f / fishingSpeed > bestScore))
                 {
                     Job fish = JobGiver_GetFood.TryFindFishJob(pawn);
                     if (fish != null)
                     {
                         float fishScore = PredatorFoodChoiceUtility.ScoreFishingJob(pawn, fish);
-                        if (fishScore > bestScore)
+                        if (humanFallback || fishScore > bestScore)
                         {
                             __result = fish;
                             bestScore = fishScore;
+                            humanFallback = false;
                         }
                     }
                 }
             }
 
             CompAnimalStrategyState state = pawn.TryGetComp<CompAnimalStrategyState>();
-            if (state == null)
+            if (state == null && !humanFallback)
                 return;
             int now = GenTicks.TicksGame;
             if (bestScore < 300f && PredatorFoodChoiceUtility.CanHarvest(pawn)
-                && state.nextWildHarvestPlan <= now)
+                && (humanFallback || state.nextWildHarvestPlan <= now))
             {
-                state.nextWildHarvestPlan = now + 600;
-                Job harvest = PredatorFoodChoiceUtility.TryFindHarvestJob(pawn, out float harvestScore);
-                if (harvest != null && harvestScore > bestScore)
+                if (state != null) state.nextWildHarvestPlan = now + 600;
+                Job harvest = PredatorFoodChoiceUtility.TryFindHarvestJob(pawn, out float harvestScore, humanFallback);
+                if (harvest != null && (humanFallback || harvestScore > bestScore))
                 {
                     __result = harvest;
                     bestScore = harvestScore;
+                    humanFallback = false;
                 }
             }
 
             if (pawn.Faction == null && bestScore < 300f
-                && state.nextWildForagePlan <= now
+                && (humanFallback || state != null && state.nextWildForagePlan <= now)
                 && PredatorFoodChoiceUtility.CanWildForage(pawn))
             {
-                state.nextWildForagePlan = now + 2500;
+                if (state != null) state.nextWildForagePlan = now + 2500;
                 Job forage = PredatorFoodChoiceUtility.TryFindWildForageJob(pawn,
                     out float forageScore);
-                if (forage != null && forageScore > bestScore)
+                if (forage != null && (humanFallback || forageScore > bestScore))
                     __result = forage;
             }
         }

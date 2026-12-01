@@ -204,7 +204,7 @@ namespace ZoologyMod
 
         public bool CanReceiveEgg(Pawn layer)
         {
-            return Nest && Spawned && OwnedBy(layer)
+            return ModConstants.NestAllowed(layer) && Nest && Spawned && OwnedBy(layer)
                 && this.TryGetComp<CompEggContainer>() is CompEggContainer eggs
                 && layer?.TryGetComp<CompEggLayer>() is CompEggLayer eggLayer
                 && eggs.Accepts(eggLayer.NextEggType());
@@ -332,7 +332,9 @@ namespace ZoologyMod
         {
             if (this.IsHashIntervalTick(250) && !ModConstants.AdvancedReproduction)
             {
-                Destroy();
+                EjectEggContents();
+                EjectAll();
+                if (!HasProtectedContents) Destroy();
                 return;
             }
             if (TreeNest && (anchorTree == null || !anchorTree.Spawned))
@@ -486,6 +488,7 @@ namespace ZoologyMod
 
         internal static Building_AnimalNursery FindReusableNest(Pawn pawn, OffspringShelterMode mode)
         {
+            if (!ModConstants.NestAllowed(pawn)) return null;
             var index = pawn?.Map?.GetComponent<AnimalRefugeMapComponent>();
             if (index == null) return null;
             bool Available(Building_AnimalNursery nest) =>
@@ -592,28 +595,68 @@ namespace ZoologyMod
         {
             if (!Building_AnimalBurrow.NeedsFamilyBurrow(mother)) return null;
 
-            Building_AnimalBurrow den = index.FindReusableBurrow(
-                mother, state, true, Danger.Some);
-            state.familyBurrow = den;
+            Building_AnimalBurrow den = state.familyBurrow;
+            if (den?.Spawned == true && den.Map == mother.Map && den.HasYoungFor(mother)
+                && den.NeedsFeeding(mother) && mother.CanReserveAndReach(den, PathEndMode.Touch, Danger.Some))
+                return JobMaker.MakeJob(DefDatabase<JobDef>.GetNamed("Zoology_FeedNurseryYoung"), den);
+
+            // Children already held by a family refuge determine where their
+            // mother nurses, even if her physical entrance no longer fits.
+            if (mother.relations != null)
+                foreach (Pawn child in mother.relations.Children)
+                    if (child != null && child.MapHeld == mother.Map
+                        && ThingOwnerUtility.GetAnyParent<Building_AnimalBurrow>(child)
+                            is Building_AnimalBurrow held && held.HasYoungFor(mother)
+                        && held != den && held.NeedsFeeding(mother)
+                        && mother.CanReserveAndReach(held, PathEndMode.Touch, Danger.Some))
+                    {
+                        state.familyBurrow = held;
+                        return JobMaker.MakeJob(DefDatabase<JobDef>.GetNamed("Zoology_FeedNurseryYoung"), held);
+                    }
+
+            if (den?.Spawned != true || den.Map != mother.Map || !den.HasYoungFor(mother))
+            {
+                den = null;
+                if (mother.relations != null)
+                    foreach (Pawn child in mother.relations.Children)
+                        if (child != null && child.MapHeld == mother.Map
+                            && ThingOwnerUtility.GetAnyParent<Building_AnimalBurrow>(child)
+                                is Building_AnimalBurrow held && held.HasYoungFor(mother))
+                        {
+                            den = held;
+                            break;
+                        }
+                if (den == null)
+                {
+                    den = index.FindReusableBurrow(mother, state, true, Danger.Some);
+                    if (den != null && !den.TryAssignFamily(mother)) den = null;
+                }
+                state.familyBurrow = den;
+            }
+
             if (den != null)
             {
-                if (!den.TryAssignFamily(mother)) return null;
+                if (den.NeedsFeeding(mother)
+                    && mother.CanReserveAndReach(den, PathEndMode.Touch, Danger.Some))
+                    return JobMaker.MakeJob(
+                        DefDatabase<JobDef>.GetNamed("Zoology_FeedNurseryYoung"), den);
+                if (!den.CanHouseFamily(mother)
+                    || !mother.CanReserveAndReach(den, PathEndMode.Touch, Danger.Some))
+                    return null;
                 if (mother.relations != null)
                     foreach (Pawn child in mother.relations.Children)
                         if (child?.Spawned == true && child.Map == mother.Map
                             && child.def == mother.def
                             && AnimalLifeStageUtility.IsAnimalInfantLifeStage(
                                 child.ageTracker?.CurLifeStage)
+                            && Building_AnimalBurrow.CanShelterInfant(child)
                             && mother.CanReserveAndReach(child, PathEndMode.Touch,
                                 Danger.Some))
                             return CarryBaby(child, den);
-                if (den.NeedsFeeding(mother))
-                    return JobMaker.MakeJob(
-                        DefDatabase<JobDef>.GetNamed("Zoology_FeedNurseryYoung"), den);
                 return null;
             }
 
-            if (ModConstants.IsTamedAnimal(mother) && !ModConstants.TamedFamilyDenBuilding)
+            if (!ModConstants.FamilyDenAllowed(mother))
                 return null;
             ThingDef shelter = Building_AnimalBurrow.SelectDefFor(mother);
             foreach (IntVec3 cell in GenRadial.RadialCellsAround(mother.Position, 8f, true))
@@ -667,7 +710,7 @@ namespace ZoologyMod
                 return null;
             }
 
-            if (!AnimalNestEggUtility.ReadyToPrepareNest(pawn)
+            if (!ModConstants.NestAllowed(pawn) || !AnimalNestEggUtility.ReadyToPrepareNest(pawn)
                 || AnimalNestEggUtility.HasUsableEggBox(pawn))
                 return null;
             Building_AnimalNursery reusable = AnimalNestEggUtility.FindReusableNest(pawn, mode);
@@ -767,8 +810,8 @@ namespace ZoologyMod
             // The baby becomes unspawned after pickup, so the standard
             // FailOnDespawnedOrNull(A) would abort the delivery mid-carry.
             // Accept either the mother's carry tracker or the final den owner.
-            this.FailOn(() => !ModConstants.FamilyDens
-                || intendedBaby == null || intendedBaby.Dead
+            this.FailOn(() => !ModConstants.FamilyDenAllowed(pawn)
+                || intendedBaby == null || !Building_AnimalBurrow.CanShelterInfant(intendedBaby) || intendedBaby.Dead
                 || intendedBaby.Destroyed
                 || (!intendedBaby.Spawned
                     && pawn.carryTracker?.CarriedThing != intendedBaby
@@ -804,7 +847,8 @@ namespace ZoologyMod
         protected override IEnumerable<Toil> MakeNewToils()
         {
             this.FailOnDespawnedOrNull(TargetIndex.A);
-            this.FailOn(() => !ModConstants.AdvancedReproduction);
+            this.FailOn(() => !ModConstants.AdvancedReproduction
+                || TargetA.Thing is Building_AnimalBurrow && !ModConstants.FamilyDenAllowed(pawn));
             yield return Toils_Goto.GotoThing(TargetIndex.A, PathEndMode.Touch);
             yield return Toils_General.Do(() =>
             {
@@ -839,7 +883,7 @@ namespace ZoologyMod
                 }
                 return false; // No accessible water: never deposit aquatic roe on dry ground.
             }
-            if (!AnimalOffspringShelter.IsNest(mode))
+            if (!AnimalOffspringShelter.IsNest(mode) || !ModConstants.NestAllowed(pawn))
                 return true;
             // Colonist-owned birds use a suitable, available egg box first.
             // A nest is preferred, not mandatory: a fully developed egg
@@ -887,7 +931,8 @@ namespace ZoologyMod
         protected override IEnumerable<Toil> MakeNewToils()
         {
             this.FailOnDespawnedOrNull(TargetIndex.A);
-            this.FailOn(() => TargetA.Thing is not Building_AnimalNursery nest
+            this.FailOn(() => !ModConstants.NestAllowed(pawn)
+                || TargetA.Thing is not Building_AnimalNursery nest
                 || !nest.TreeNest || nest.AnchorTree?.Spawned != true
                 || nest.IsForbidden(pawn));
             yield return Toils_Goto.GotoThing(TargetIndex.A, PathEndMode.Touch);
