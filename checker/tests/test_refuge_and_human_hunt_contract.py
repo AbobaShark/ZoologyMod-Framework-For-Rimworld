@@ -94,5 +94,41 @@ class RefugeAndHumanHuntContracts(unittest.TestCase):
         self.assertIn("GetPreyOpportunityAdjustment(predator, prey)", prey)
 
 
+    def test_failed_excavation_keeps_work_designation(self):
+        opening = read("Behaviour/Flee/AnimalRefugeOpening.cs")
+        finish = section(opening, "Thing target = TargetA.Thing;", "\n        }\n    }")
+        self.assertIn("AnimalBurrowHunt.Open(pawn, target);", finish)
+        self.assertIn("if (target.Spawned && target is not Building_AnimalBurrow)", finish)
+        self.assertNotIn("RemoveDesignation(designation)", finish)
+        burrow = read("Behaviour/Flee/AnimalBurrow.cs")
+        self.assertIn("if (Spawned && innerContainer.Count == 0)", burrow)
+
+    def test_family_den_switch_preserves_independent_winter_dormancy(self):
+        burrow = read("Behaviour/Flee/AnimalBurrow.cs")
+        remain = section(burrow, "private bool CanRemain(Pawn pawn)", "public bool Contains(Pawn pawn)")
+        self.assertIn("AnimalWinterDormancy.IsDormant(pawn)", remain)
+        self.assertNotIn("Drop(familyMother);", burrow)
+        self.assertIn("OwnInfant(pawn) && ModConstants.FamilyDenAllowed(pawn)", burrow)
+        self.assertIn("!ModConstants.FamilyDenAllowed(baby)", burrow)
+
+    def test_human_pack_recruitment_respects_current_vanilla_eligibility(self):
+        predation = read("Behaviour/Predation/PreyProtection/Patch_Predation.cs")
+        current = section(predation, "internal static bool IsVanillaHuntCandidateCurrent(", "private static bool IsValidVanillaHuntTarget(")
+        for condition in ("predator.GetDistrict() == target.GetDistrict()",
+                          "!target.IsForbidden(predator)",
+                          "SummaryHealthPercent >= 0.25f",
+                          "!TutorSystem.TutorialMode"):
+            self.assertIn(condition, current)
+        self.assertIn("return IsVanillaHuntCandidateCurrent(predator, target)", predation)
+        pack = read("Behaviour/Predation/Patch_PackHunt.cs")
+        self.assertIn("!PredatorFoodChoiceUtility.HumanHuntPolicyEnabled(candidate)", pack)
+        self.assertIn("PredationHarmonyPatches.ShouldBlockLivePreyHunt(candidate)", pack)
+        self.assertIn("!PredationHarmonyPatches.IsVanillaHuntCandidateCurrent(candidate, preyPawn)", pack)
+        food = read("Behaviour/Predation/PredatorFoodChoiceUtility.cs")
+        alternative = section(food, "internal static bool HasOtherFoodForHumanHunt(", "internal static Job TryFindWildForageJob(")
+        self.assertIn("canUsePackAnimalInventory: true", alternative)
+        self.assertIn("if (!humanFallback\n                && pawn.needs.food.CurLevelPercentage", food)
+
+
 if __name__ == "__main__":
     unittest.main()

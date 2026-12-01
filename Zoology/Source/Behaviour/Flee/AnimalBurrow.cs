@@ -74,7 +74,8 @@ namespace ZoologyMod
 
         internal static bool CanShelterInfant(Pawn baby)
         {
-            if (baby?.Dead != false || baby.Destroyed) return false;
+            if (baby?.Dead != false || baby.Destroyed || !ModConstants.FamilyDenAllowed(baby))
+                return false;
             float food = baby.needs?.food?.CurLevelPercentage ?? 1f;
             var state = baby.TryGetComp<CompAnimalStrategyState>();
             if (state?.groundEscapeUntilFed == true)
@@ -88,7 +89,8 @@ namespace ZoologyMod
 
         private bool FamilyMemberAllowed(Pawn pawn) =>
             ModConstants.FamilyDenAllowed(familyMother)
-            && (OwnInfant(pawn) || pawn == familyMother && FamilyNeedsDen);
+            && (OwnInfant(pawn) && ModConstants.FamilyDenAllowed(pawn)
+                || pawn == familyMother && FamilyNeedsDen);
 
         private bool CanRemain(Pawn pawn) =>
             AnimalWinterDormancy.IsDormant(pawn)
@@ -717,9 +719,6 @@ namespace ZoologyMod
             }
 
             if (!this.IsHashIntervalTick(250)) return;
-            if (familyMother != null && HasDependentYoung
-                && !ModConstants.FamilyDenAllowed(familyMother) && Contains(familyMother))
-                Drop(familyMother);
             for (int i = innerContainer.Count - 1; i >= 0; i--)
                 if (innerContainer[i] is Pawn resident
                     && (!CanRemain(resident)

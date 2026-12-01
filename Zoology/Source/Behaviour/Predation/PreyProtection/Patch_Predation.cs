@@ -919,15 +919,24 @@ namespace ZoologyMod
             return ((long)predatorId << 1) | (desperate ? 1L : 0L);
         }
 
+        // The cached candidate must still satisfy the current vanilla search
+        // predicates. These are independent of the cached ecological score.
+        internal static bool IsVanillaHuntCandidateCurrent(Pawn predator, Pawn target)
+        {
+            return predator?.Spawned == true
+                && target?.Spawned == true
+                && predator != target
+                && !target.Dead && !target.Destroyed
+                && target.Map == predator.Map
+                && predator.GetDistrict() == target.GetDistrict()
+                && (target.Downed || predator.health.summaryHealth.SummaryHealthPercent >= 0.25f)
+                && !target.IsForbidden(predator)
+                && (!TutorSystem.TutorialMode || target.Faction != Faction.OfPlayer);
+        }
+
         private static bool IsValidVanillaHuntTarget(Pawn predator, Pawn target)
         {
-            return predator != null
-                && target != null
-                && !target.Dead
-                && !target.Destroyed
-                && target.Spawned
-                && predator.Map != null
-                && target.Map == predator.Map
+            return IsVanillaHuntCandidateCurrent(predator, target)
                 && !PredatorFoodChoiceUtility.ExcludeHumanPrey(predator, target)
                 && !ChildcareDefenseUtility.ShouldBlockProtectedYoungPredation(predator, target);
         }

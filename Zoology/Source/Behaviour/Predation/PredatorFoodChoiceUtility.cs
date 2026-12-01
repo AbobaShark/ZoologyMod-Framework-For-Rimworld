@@ -570,7 +570,8 @@ namespace ZoologyMod
         internal static bool HasOtherFoodForHumanHunt(Pawn eater)
         {
             bool desperate = eater.needs?.food?.CurCategory == HungerCategory.Starving;
-            if (TryFindNonHumanFood(eater, desperate, true, false, false, out _, out _))
+            if (TryFindNonHumanFood(eater, desperate, true, false, false, out _, out _,
+                canUsePackAnimalInventory: true))
                 return true;
             if (JobGiver_ExcavateAnimalBurrow.TryPlanFoodJob(eater, out _, true) is Job shelter)
             {
@@ -754,13 +755,17 @@ namespace ZoologyMod
         {
             if (pawn?.Spawned != true || pawn.RaceProps?.Animal != true
                 || pawn.needs?.food == null || pawn.Downed || pawn.InMentalState
-                || pawn.needs.food.CurLevelPercentage >= pawn.RaceProps.FoodLevelPercentageWantEat
                 || MammalBabyCache.ShouldUseBabyFoodRules(pawn))
                 return;
             ZoologyModSettings settings = ZoologyModSettings.Instance;
             bool choice = PredatorFoodChoiceUtility.FoodChoiceEnabled;
             bool strict = PredatorFoodChoiceUtility.HumanHuntPolicyEnabled(pawn);
             if (settings?.DisableAllRuntimePatches == true || !choice && !strict)
+                return;
+            bool humanFallback = strict && __result?.def == JobDefOf.PredatorHunt
+                && PredatorFoodChoiceUtility.HumanLastResort(pawn, __result.targetA.Pawn);
+            if (!humanFallback
+                && pawn.needs.food.CurLevelPercentage >= pawn.RaceProps.FoodLevelPercentageWantEat)
                 return;
             if (__result != null && __result.def != JobDefOf.Ingest
                 && __result.def != JobDefOf.PredatorHunt
@@ -780,8 +785,6 @@ namespace ZoologyMod
                     __result = JobMaker.MakeJob(animalHarvest, vanillaPlant);
             }
 
-            bool humanFallback = strict && __result?.def == JobDefOf.PredatorHunt
-                && PredatorFoodChoiceUtility.HumanLastResort(pawn, __result.targetA.Pawn);
             if (humanFallback && PredatorFoodChoiceUtility.IsProtectedTamer(pawn, __result.targetA.Pawn))
             {
                 JobMaker.ReturnToPool(__result);

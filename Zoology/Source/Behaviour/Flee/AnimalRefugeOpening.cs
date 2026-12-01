@@ -117,8 +117,12 @@ namespace ZoologyMod
                 if (!AnimalRefugeOpening.CanDesignate(target)) return;
                 var designation = AnimalRefugeOpening.DesignationFor(target);
                 if (designation == null) return;
-                target.Map.designationManager.RemoveDesignation(designation);
                 AnimalBurrowHunt.Open(pawn, target);
+                // Destroy removes the designation automatically. Keep the
+                // order on a surviving burrow if contents could not be dropped.
+                if (target.Spawned && target is not Building_AnimalBurrow)
+                    target.Map.designationManager.TryRemoveDesignationOn(
+                        target, AnimalRefugeOpeningDefOf.Zoology_OpenRefuge);
             });
         }
     }

@@ -111,9 +111,12 @@ namespace ZoologyMod
                     catch { /*ignore*/ }
 
                     if (!CanCandidateReachPackPrey(candidate, preyPawn)) continue;
-                    if (PredatorFoodChoiceUtility.HumanHuntPolicyEnabled(candidate)
+                    if (Patch_IsAcceptablePreyForPredator.Prepare()
                         && PredatorFoodChoiceUtility.HumanLastResort(candidate, preyPawn)
-                        && (!FoodUtility.IsAcceptablePreyFor(candidate, preyPawn)
+                        && (!PredatorFoodChoiceUtility.HumanHuntPolicyEnabled(candidate)
+                            || PredationHarmonyPatches.ShouldBlockLivePreyHunt(candidate)
+                            || !PredationHarmonyPatches.IsVanillaHuntCandidateCurrent(candidate, preyPawn)
+                            || !FoodUtility.IsAcceptablePreyFor(candidate, preyPawn)
                             || PredatorFoodChoiceUtility.HasOtherFoodForHumanHunt(candidate))) continue;
 
                     
