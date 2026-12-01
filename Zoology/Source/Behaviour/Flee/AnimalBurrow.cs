@@ -23,6 +23,7 @@ namespace ZoologyMod
         private float totalBodyCapacity = 2f;
         private Dictionary<int, int> forcedReentryUntil;
         private int latestForcedReentryUntil;
+        private int nextForcedReentryExpiry;
 
         public static AnimalRefugeDef Settings =>
             DefDatabase<AnimalRefugeDef>.GetNamed("Zoology_AnimalRefuges");
@@ -113,7 +114,6 @@ namespace ZoologyMod
         internal bool CanReuseEventually(Pawn pawn, float size)
         {
             if (pawn == null || !Spawned || pawn.Map != Map
-                || ReentryBlocked(pawn)
                 || (FamilyNeedsDen && familyMother != pawn)) return false;
             return size <= entranceBodySize + 0.0001f && size <= totalBodyCapacity + 0.0001f;
         }
@@ -127,13 +127,56 @@ namespace ZoologyMod
             int now = GenTicks.TicksGame;
             if (now >= latestForcedReentryUntil)
             {
-                forcedReentryUntil = null;
-                latestForcedReentryUntil = 0;
+                ClearForcedReentry();
                 return false;
             }
             return pawn != null
                 && forcedReentryUntil.TryGetValue(pawn.thingIDNumber, out int until)
                 && now < until;
+        }
+
+        private void ClearForcedReentry()
+        {
+            forcedReentryUntil = null;
+            latestForcedReentryUntil = 0;
+            nextForcedReentryExpiry = 0;
+        }
+
+        // Expired entries are pruned on rare writes and saving, never in Tick.
+        private void PruneForcedReentry(int now)
+        {
+            if (forcedReentryUntil == null || now < nextForcedReentryExpiry) return;
+            if (now >= latestForcedReentryUntil)
+            {
+                ClearForcedReentry();
+                return;
+            }
+
+            List<int> expired = null;
+            int next = int.MaxValue;
+            int latest = 0;
+            foreach (var entry in forcedReentryUntil)
+            {
+                if (entry.Value <= now)
+                    (expired ??= SimplePool<List<int>>.Get()).Add(entry.Key);
+                else
+                {
+                    next = Math.Min(next, entry.Value);
+                    latest = Math.Max(latest, entry.Value);
+                }
+            }
+            if (expired != null)
+            {
+                foreach (int id in expired) forcedReentryUntil.Remove(id);
+                expired.Clear();
+                SimplePool<List<int>>.Return(expired);
+            }
+            if (forcedReentryUntil.Count == 0) ClearForcedReentry();
+            else
+            {
+                nextForcedReentryExpiry = next;
+                latestForcedReentryUntil = latest;
+            }
         }
 
         private void BlockForcedReentry(Pawn pawn)
@@ -142,16 +185,27 @@ namespace ZoologyMod
             int now = GenTicks.TicksGame;
             int until = now + Settings.forcedExitReentryDelay;
             if (until <= now) return;
-            if (now >= latestForcedReentryUntil)
+            PruneForcedReentry(now);
+            if (forcedReentryUntil == null)
             {
-                forcedReentryUntil = null;
-                latestForcedReentryUntil = 0;
+                forcedReentryUntil = new Dictionary<int, int>();
+                nextForcedReentryExpiry = until;
             }
-            (forcedReentryUntil ??= new Dictionary<int, int>())[pawn.thingIDNumber] = until;
+            else nextForcedReentryExpiry = Math.Min(nextForcedReentryExpiry, until);
+            forcedReentryUntil[pawn.thingIDNumber] = until;
             latestForcedReentryUntil = Math.Max(latestForcedReentryUntil, until);
         }
 
-        internal static bool CanShelterInfant(Pawn baby, Building_AnimalBurrow destination = null)
+        private void RecordForcedExit(Pawn pawn, List<Pawn> extracted)
+        {
+            if (extracted == null) BlockForcedReentry(pawn);
+            else extracted.Add(pawn);
+        }
+
+        internal bool CanReceiveInfant(Pawn baby) =>
+            !ReentryBlocked(baby) && CanShelterInfant(baby);
+
+        internal static bool CanShelterInfant(Pawn baby)
         {
             if (baby?.Dead != false || baby.Destroyed || !ModConstants.FamilyDenAllowed(baby))
                 return false;
@@ -162,8 +216,7 @@ namespace ZoologyMod
                 if (food < Settings.foodToReuseShelter) return false;
                 state.groundEscapeUntilFed = false;
             }
-            return food >= Settings.hungerExitThreshold
-                && (destination == null || !destination.ReentryBlocked(baby));
+            return food >= Settings.hungerExitThreshold;
         }
 
         private bool FamilyMemberAllowed(Pawn pawn) =>
@@ -266,7 +319,7 @@ namespace ZoologyMod
                 foreach (Pawn child in mother.relations.Children)
                     if (child != null && child.MapHeld == Map && InfantOf(child, mother)
                         && ThingOwnerUtility.GetAnyParent<Building_AnimalBurrow>(child) == null
-                        && CanShelterInfant(child, this))
+                        && CanShelterInfant(child))
                         return true;
                 return false;
             }
@@ -275,11 +328,13 @@ namespace ZoologyMod
         public bool IsFamilyDenFor(Pawn mother) =>
             Spawned && mother != null && mother == familyMother && FamilyNeedsDen;
 
-        public bool CanHouseFamily(Pawn mother)
+        public bool CanHouseFamily(Pawn mother) =>
+            !ReentryBlocked(mother) && CanHouseFamilyCore(mother);
+
+        private bool CanHouseFamilyCore(Pawn mother)
         {
             if (!Spawned || !ModConstants.FamilyDenAllowed(mother)
                 || mother?.Spawned != true || mother.gender != Gender.Female
-                || ReentryBlocked(mother)
                 || mother.Map != Map || mother.BodySize > entranceBodySize + 0.0001f
                 || (familyMother != null && familyMother != mother && FamilyNeedsDen))
                 return false;
@@ -304,7 +359,7 @@ namespace ZoologyMod
             Pawn baby = carrier?.carryTracker?.CarriedThing as Pawn;
             if (!Spawned || carrier == null || carrier != familyMother
                 || carrier.Map != Map
-                || !OwnInfant(baby) || !CanShelterInfant(baby, this))
+                || !OwnInfant(baby) || !CanReceiveInfant(baby))
                 return false;
             // The carrying check is intentionally independent of BodySize:
             // babies may continue growing until they leave the infant stage.
@@ -420,7 +475,7 @@ namespace ZoologyMod
         // Shared response for the start of digging, an ongoing excavation,
         // damage, and the final opening. The attacker is always the actual
         // digger, never an inferred nearby pawn.
-        internal void WakeDormantOccupants(Pawn attacker, bool deferReentryBlock = false)
+        internal void WakeDormantOccupants(Pawn attacker, List<Pawn> extracted = null)
         {
             if (!Spawned) return;
             bool human = attacker?.RaceProps?.Humanlike == true;
@@ -430,7 +485,7 @@ namespace ZoologyMod
                     || !AnimalWinterDormancy.IsDormant(resident))
                     continue;
                 if (!Drop(resident) || !resident.Spawned || resident.Dead) continue;
-                if (!deferReentryBlock) BlockForcedReentry(resident);
+                RecordForcedExit(resident, extracted);
                 if (resident.TryGetComp<CompAnimalStrategyState>() is CompAnimalStrategyState state)
                     state.nextDefensePlan = 0;
                 if (human && Rand.Chance(resident.RaceProps.manhunterOnDamageChance)
@@ -445,7 +500,10 @@ namespace ZoologyMod
             }
         }
 
-        public void NotifyAttacked(Pawn attacker, Pawn targetedChild = null, bool deferReentryBlock = false)
+        public void NotifyAttacked(Pawn attacker, Pawn targetedChild = null) =>
+            NotifyAttacked(attacker, targetedChild, null);
+
+        private void NotifyAttacked(Pawn attacker, Pawn targetedChild, List<Pawn> extracted)
         {
             if (!Spawned || attacker?.Spawned != true || attacker.Dead || attacker.Map != Map)
                 return;
@@ -465,11 +523,15 @@ namespace ZoologyMod
                 && mother != attacker && !mother.Dead && !mother.Downed
                 && mother.MapHeld == Map && ChildcareUtility.HasChildcareExtension(mother))
             {
-                if (!Contains(mother) || Drop(mother))
+                bool inside = Contains(mother);
+                if (!inside || Drop(mother))
+                {
+                    if (inside) RecordForcedExit(mother, extracted);
                     ChildcareDefenseUtility.TryOrderProtection(mother, attacker, protectedChild);
+                }
             }
 
-            WakeDormantOccupants(attacker, deferReentryBlock);
+            WakeDormantOccupants(attacker, extracted);
         }
 
         private bool SafeToJoin(Pawn incoming)
@@ -499,26 +561,29 @@ namespace ZoologyMod
             // Building_Casket rechecks acceptance after the pawn has been despawned.
             if (acceptingPawn != null && thing == acceptingPawn)
                 return base.Accepts(thing);
-            if (!Spawned || thing is not Pawn pawn || pawn.Dead || Contains(pawn)
-                || (OwnInfant(pawn) && (!FamilyMemberAllowed(pawn) || !CanShelterInfant(pawn, this)))
-                || (!FamilyMemberAllowed(pawn) && !ModConstants.OrdinaryBurrowAllowed(pawn)
+            if (!Spawned || thing is not Pawn pawn || pawn.Dead || ReentryBlocked(pawn)
+                || Contains(pawn))
+                return false;
+
+            bool infant = OwnInfant(pawn);
+            bool familyAllowed = FamilyMemberAllowed(pawn);
+            if ((infant && (!familyAllowed || !CanShelterInfant(pawn)))
+                || (!familyAllowed && !ModConstants.OrdinaryBurrowAllowed(pawn)
                     && !AnimalWinterDormancy.CanUseWinterDen(pawn))
-                || ReentryBlocked(pawn) || !AnimalDefense.CanUseShelter(pawn)
-                || !SafeToJoin(pawn))
+                || !AnimalDefense.CanUseShelter(pawn) || !SafeToJoin(pawn))
                 return false;
 
             bool maternalWinter = ModConstants.FamilyDenAllowed(pawn)
                 && AnimalWinterDormancy.CanEnter(pawn)
                 && AnimalWinterDormancy.MaternityDenning(pawn);
-            if (maternalWinter && !CanHouseFamily(pawn))
+            if (maternalWinter && !CanHouseFamilyCore(pawn))
                 return false;
 
             foreach (Hediff h in pawn.health.hediffSet.hediffs)
                 if (h is Hediff_Pregnant && h.Severity > 0.9f && !maternalWinter)
                     return false;
 
-            bool infant = OwnInfant(pawn);
-            if (FamilyNeedsDen && pawn != familyMother && !infant)
+            if (pawn != familyMother && !infant && FamilyNeedsDen)
                 return false;
             if (infant)
                 return true;
@@ -608,7 +673,7 @@ namespace ZoologyMod
             if (ModConstants.FamilyDenAllowed(pawn) && pawn.relations != null)
                 foreach (Pawn infant in pawn.relations.Children)
                     if (infant?.Spawned == true && infant.Map == Map
-                        && InfantOf(infant, pawn) && CanShelterInfant(infant, this)
+                        && InfantOf(infant, pawn) && CanReceiveInfant(infant)
                         && infant.Position.InHorDistOf(Position, Settings.searchRadius)
                         && AnimalDefense.CanUseShelter(infant)
                         && !ZoologyFleeSafetyUtility.IsPawnUnderMeleeAttack(infant)
@@ -715,37 +780,47 @@ namespace ZoologyMod
         public void Excavate(Pawn excavator, Pawn targetedChild = null)
         {
             if (!Spawned) return;
-            // Keep the original occupants, including those released by the
-            // final attack response, until the outcome of excavation is known.
-            List<Pawn> occupants = null;
-            for (int i = 0; i < innerContainer.Count; i++)
-                if (innerContainer[i] is Pawn resident && !resident.Dead)
-                    (occupants ??= new List<Pawn>()).Add(resident);
-
-            NotifyAttacked(excavator, targetedChild, deferReentryBlock: true);
-            for (int i = innerContainer.Count - 1; i >= 0; i--)
-            {
-                if (i >= innerContainer.Count) continue;
-                Thing content = innerContainer[i];
-                if (!Drop(content)) continue;
-                if (content is Pawn resident && resident.Spawned && !resident.Dead)
-                {
-                    if (resident.TryGetComp<CompAnimalStrategyState>() is CompAnimalStrategyState state)
-                        state.nextDefensePlan = 0;
-                    if (resident.CurJob != null)
-                        resident.jobs.EndCurrentJob(JobCondition.InterruptForced, false);
-                    AnimalDefense.StartGroundEscape(resident, excavator, false);
-                }
-            }
-            if (Spawned && innerContainer.Count == 0)
+            if (innerContainer.Count == 0)
             {
                 Destroy(DestroyMode.Vanish);
                 return;
             }
-            if (!Spawned || occupants == null) return;
 
-            foreach (Pawn resident in occupants)
-                BlockForcedReentry(resident);
+            // Collect only animals actually released by this excavation.
+            List<Pawn> extracted = SimplePool<List<Pawn>>.Get();
+            try
+            {
+                NotifyAttacked(excavator, targetedChild, extracted);
+                for (int i = innerContainer.Count - 1; i >= 0; i--)
+                {
+                    if (i >= innerContainer.Count) continue;
+                    Thing content = innerContainer[i];
+                    if (!Drop(content)) continue;
+                    if (content is Pawn resident && resident.Spawned && !resident.Dead)
+                    {
+                        extracted.Add(resident);
+                        if (resident.TryGetComp<CompAnimalStrategyState>() is CompAnimalStrategyState state)
+                            state.nextDefensePlan = 0;
+                        if (resident.CurJob != null)
+                            resident.jobs.EndCurrentJob(JobCondition.InterruptForced, false);
+                        AnimalDefense.StartGroundEscape(resident, excavator, false);
+                    }
+                }
+                if (!Spawned) return;
+                if (innerContainer.Count == 0)
+                {
+                    Destroy(DestroyMode.Vanish);
+                    return;
+                }
+
+                foreach (Pawn resident in extracted)
+                    BlockForcedReentry(resident);
+            }
+            finally
+            {
+                extracted.Clear();
+                SimplePool<List<Pawn>>.Return(extracted);
+            }
         }
 
         public override void ExposeData()
@@ -756,12 +831,8 @@ namespace ZoologyMod
             Scribe_Values.Look(ref entranceBodySize, "entranceBodySize", 2f);
             Scribe_Values.Look(ref totalBodyCapacity, "totalBodyCapacity", 2f);
             Scribe_References.Look(ref familyMother, "zoologyFamilyBurrowMother");
-            if (Scribe.mode == LoadSaveMode.Saving && forcedReentryUntil != null
-                && (Find.TickManager?.TicksGame ?? 0) >= latestForcedReentryUntil)
-            {
-                forcedReentryUntil = null;
-                latestForcedReentryUntil = 0;
-            }
+            if (Scribe.mode == LoadSaveMode.Saving && forcedReentryUntil != null)
+                PruneForcedReentry(Find.TickManager?.TicksGame ?? 0);
             if (Scribe.mode != LoadSaveMode.Saving || forcedReentryUntil != null)
             {
                 Scribe_Collections.Look(ref forcedReentryUntil, "forcedReentryUntil",

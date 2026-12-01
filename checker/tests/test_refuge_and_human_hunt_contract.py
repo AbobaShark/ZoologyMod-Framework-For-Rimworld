@@ -29,7 +29,7 @@ class RefugeAndHumanHuntContracts(unittest.TestCase):
         family = section(nursery, "private static Job TryFamilyBurrow(", "protected override Job TryGiveJob(")
         self.assertLess(family.index("den.NeedsFeeding(mother)"), family.index("den.CanHouseFamily(mother)"))
         self.assertIn("held.HasYoungFor(mother)", family)
-        self.assertIn("Building_AnimalBurrow.CanShelterInfant(child, den)", family)
+        self.assertIn("den.CanReceiveInfant(child)", family)
         burrow = read("Behaviour/Flee/AnimalBurrow.cs")
         self.assertIn("after < Settings.hungerExitThreshold && after <= before", burrow)
         self.assertIn("AnimalDefense.StartGroundEscape(infant, null, true)", burrow)
