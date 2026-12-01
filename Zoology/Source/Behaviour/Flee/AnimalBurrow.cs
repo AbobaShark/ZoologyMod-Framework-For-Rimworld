@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using HarmonyLib;
 using RimWorld;
 using UnityEngine;
@@ -28,6 +29,51 @@ namespace ZoologyMod
         public Pawn PawnAt(int index) =>
             index >= 0 && index < innerContainer.Count
                 ? innerContainer[index] as Pawn : null;
+
+        private static bool IsKnownOccupant(Thing thing) =>
+            thing is Pawn pawn && !pawn.Dead && !pawn.Destroyed
+            && pawn.RaceProps.Animal && pawn.Faction == Faction.OfPlayer;
+
+        internal bool HasKnownOccupants
+        {
+            get
+            {
+                for (int i = 0; i < innerContainer.Count; i++)
+                    if (IsKnownOccupant(innerContainer[i])) return true;
+                return false;
+            }
+        }
+
+        internal void CopyKnownOccupants(List<Thing> destination)
+        {
+            destination.Clear();
+            for (int i = 0; i < innerContainer.Count; i++)
+                if (IsKnownOccupant(innerContainer[i]))
+                    destination.Add(innerContainer[i]);
+        }
+
+        private string KnownContentsLabel()
+        {
+            var label = new StringBuilder();
+            bool unknown = false;
+            for (int i = 0; i < innerContainer.Count; i++)
+            {
+                Thing occupant = innerContainer[i];
+                if (!IsKnownOccupant(occupant))
+                {
+                    unknown = true;
+                    continue;
+                }
+                if (label.Length != 0) label.Append(", ");
+                label.Append(occupant.LabelCap.ToString());
+            }
+            if (unknown || label.Length == 0)
+            {
+                if (label.Length != 0) label.Append(", ");
+                label.Append("UnknownLower".Translate().ToString());
+            }
+            return label.ToString().CapitalizeFirst();
+        }
 
         public float TotalBodyCapacity => totalBodyCapacity;
         public float OccupiedBodySize
@@ -835,7 +881,13 @@ namespace ZoologyMod
 
         public override string GetInspectString()
         {
+            // Preserve the building's inspect text and replace the casket's
+            // all-or-nothing contents line with the player-visible occupants.
             string description = base.GetInspectString();
+            string header = "CasketContains".Translate().ToString() + ": ";
+            int contentsLine = description.LastIndexOf("\n" + header, StringComparison.Ordinal);
+            description = (contentsLine >= 0 ? description.Substring(0, contentsLine + 1) : "")
+                + header + KnownContentsLabel();
             if (!Prefs.DevMode) return description;
             string capacity = "Zoology_BurrowCapacity".Translate(
                 OccupiedBodySize.ToString("0.###"), totalBodyCapacity.ToString("0.###"));
@@ -850,12 +902,6 @@ namespace ZoologyMod
                     yield return gizmo;
             if (Spawned)
                 yield return AnimalRefugeOpening.Command(this);
-            for (int i = 1; i < innerContainer.Count; i++)
-                if (innerContainer[i] is Pawn occupant)
-                {
-                    Gizmo selection = Building.SelectContainedItemGizmo(this, occupant);
-                    if (selection != null) yield return selection;
-                }
         }
 
         public override void Destroy(DestroyMode mode = DestroyMode.Vanish)
