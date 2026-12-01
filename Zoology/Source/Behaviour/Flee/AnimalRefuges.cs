@@ -322,12 +322,14 @@ namespace ZoologyMod
                     threats.RemoveAt(i);
         }
 
-        public static bool CanUseShelter(Pawn pawn)
+        public static bool CanUseShelter(Pawn pawn, Building_AnimalBurrow destination = null)
         {
+            if (destination != null && pawn.TryGetComp<CompAnimalStrategyState>()?.AvoidsBurrow(destination) == true)
+                return false;
             if (!FamilyFoodReady(pawn)) return false;
             if (ChildcareUtility.IsAnimalChild(pawn) && ChildcareUtility.TryGetKnownBiologicalMother(pawn, out Pawn mother)
                 && mother != pawn && mother.TryGetComp<CompAnimalStrategyState>() is CompAnimalStrategyState parentState
-                && (parentState.burrowReentryAfter > GenTicks.TicksGame
+                && (destination != null && parentState.AvoidsBurrow(destination)
                     || !FamilyFoodReady(mother))) return false;
             return true;
         }
@@ -850,8 +852,6 @@ namespace ZoologyMod
             if (!burrower || pawn.BodySize >
                 DefModExtensionCache<ModExtension_Burrower>.Get(pawn.def).maxBodySize)
                 return null;
-            if (state.burrowReentryAfter > GenTicks.TicksGame)
-                return null;
             Building_AnimalBurrow reusable = index.FindReusableBurrow(
                 pawn, state, false, Danger.None);
             if (reusable != null)
@@ -917,8 +917,6 @@ namespace ZoologyMod
                 CompAnimalStrategyState state = pawn.TryGetComp<CompAnimalStrategyState>();
                 bool familyOnly = job.count == (int)AnimalShelterDigPurpose.FamilyDen;
                 if (familyOnly && !Building_AnimalBurrow.NeedsFamilyBurrow(pawn)) return;
-                if (!familyOnly && (state?.burrowReentryAfter ?? 0) > GenTicks.TicksGame)
-                    return;
 
                 // Another animal may have finished a refuge or vacated one
                 // during the excavation. Reuse it rather than spawn a duplicate.

@@ -649,7 +649,7 @@ namespace ZoologyMod
                             && child.def == mother.def
                             && AnimalLifeStageUtility.IsAnimalInfantLifeStage(
                                 child.ageTracker?.CurLifeStage)
-                            && Building_AnimalBurrow.CanShelterInfant(child)
+                            && Building_AnimalBurrow.CanShelterInfant(child, den)
                             && mother.CanReserveAndReach(child, PathEndMode.Touch,
                                 Danger.Some))
                             return CarryBaby(child, den);
@@ -811,8 +811,10 @@ namespace ZoologyMod
             // FailOnDespawnedOrNull(A) would abort the delivery mid-carry.
             // Accept either the mother's carry tracker or the final den owner.
             this.FailOn(() => !ModConstants.FamilyDenAllowed(pawn)
-                || intendedBaby == null || !Building_AnimalBurrow.CanShelterInfant(intendedBaby) || intendedBaby.Dead
-                || intendedBaby.Destroyed
+                || TargetB.Thing is not Building_AnimalBurrow destination
+                || pawn.TryGetComp<CompAnimalStrategyState>()?.AvoidsBurrow(destination) == true
+                || intendedBaby == null || !Building_AnimalBurrow.CanShelterInfant(intendedBaby, destination)
+                || intendedBaby.Dead || intendedBaby.Destroyed
                 || (!intendedBaby.Spawned
                     && pawn.carryTracker?.CarriedThing != intendedBaby
                     && !(TargetB.Thing is Building_AnimalBurrow den

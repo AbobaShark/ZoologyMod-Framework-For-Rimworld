@@ -110,7 +110,7 @@ class AnimalRefugeVisualContracts(unittest.TestCase):
         self.assertLess(family_plan.index("FindReusableBurrow"), family_plan.index("AnimalShelterDigPurpose.FamilyDen"))
         dig = refuges.split("class JobDriver_DigAnimalBurrow", 1)[1].split("class JobDriver_EnterAnimalBurrow", 1)[0]
         self.assertLess(dig.index("FindReusableBurrow"), dig.index("GenSpawn.Spawn(burrow"))
-        self.assertIn("state.burrowReentryAfter > GenTicks.TicksGame", winter_plan)
+        self.assertNotIn("AvoidsBurrow(", winter_plan)
 
     def test_dormancy_ends_with_season_disturbance_or_physological_need(self):
         burrow = (BEHAVIOUR / "Flee/AnimalBurrow.cs").read_text(encoding="utf-8")

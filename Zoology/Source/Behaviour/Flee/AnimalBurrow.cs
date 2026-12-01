@@ -115,10 +115,13 @@ namespace ZoologyMod
             return size <= entranceBodySize + 0.0001f && size <= totalBodyCapacity + 0.0001f;
         }
 
-        internal bool HasYoungFor(Pawn mother) => mother != null
+        internal bool HasYoungFor(Pawn mother) => Spawned && mother != null
             && familyMother == mother && HasDependentYoung;
 
-        internal static bool CanShelterInfant(Pawn baby)
+        private bool ReentryBlocked(Pawn pawn) =>
+            pawn?.TryGetComp<CompAnimalStrategyState>()?.AvoidsBurrow(this) == true;
+
+        internal static bool CanShelterInfant(Pawn baby, Building_AnimalBurrow destination = null)
         {
             if (baby?.Dead != false || baby.Destroyed || !ModConstants.FamilyDenAllowed(baby))
                 return false;
@@ -130,7 +133,7 @@ namespace ZoologyMod
                 state.groundEscapeUntilFed = false;
             }
             return food >= Settings.hungerExitThreshold
-                && (state?.burrowReentryAfter ?? 0) <= GenTicks.TicksGame;
+                && (destination == null || !destination.ReentryBlocked(baby));
         }
 
         private bool FamilyMemberAllowed(Pawn pawn) =>
@@ -233,19 +236,20 @@ namespace ZoologyMod
                 foreach (Pawn child in mother.relations.Children)
                     if (child != null && child.MapHeld == Map && InfantOf(child, mother)
                         && ThingOwnerUtility.GetAnyParent<Building_AnimalBurrow>(child) == null
-                        && CanShelterInfant(child))
+                        && CanShelterInfant(child, this))
                         return true;
                 return false;
             }
         }
 
         public bool IsFamilyDenFor(Pawn mother) =>
-            mother != null && mother == familyMother && FamilyNeedsDen;
+            Spawned && mother != null && mother == familyMother && FamilyNeedsDen;
 
         public bool CanHouseFamily(Pawn mother)
         {
-            if (!ModConstants.FamilyDenAllowed(mother)
+            if (!Spawned || !ModConstants.FamilyDenAllowed(mother)
                 || mother?.Spawned != true || mother.gender != Gender.Female
+                || ReentryBlocked(mother)
                 || mother.Map != Map || mother.BodySize > entranceBodySize + 0.0001f
                 || (familyMother != null && familyMother != mother && FamilyNeedsDen))
                 return false;
@@ -269,7 +273,8 @@ namespace ZoologyMod
             if (!ModConstants.FamilyDenAllowed(carrier)) return false;
             Pawn baby = carrier?.carryTracker?.CarriedThing as Pawn;
             if (!Spawned || carrier == null || carrier != familyMother
-                || carrier.Map != Map || !OwnInfant(baby) || !CanShelterInfant(baby))
+                || carrier.Map != Map || ReentryBlocked(carrier)
+                || !OwnInfant(baby) || !CanShelterInfant(baby, this))
                 return false;
             // The carrying check is intentionally independent of BodySize:
             // babies may continue growing until they leave the infant stage.
@@ -395,12 +400,7 @@ namespace ZoologyMod
                     || !AnimalWinterDormancy.IsDormant(resident))
                     continue;
                 if (!Drop(resident) || !resident.Spawned || resident.Dead) continue;
-                var state = resident.TryGetComp<CompAnimalStrategyState>();
-                if (state != null)
-                {
-                    state.burrowReentryAfter = GenTicks.TicksGame + Settings.forcedExitReentryDelay;
-                    state.nextDefensePlan = 0;
-                }
+                resident.TryGetComp<CompAnimalStrategyState>()?.AvoidBurrow(this);
                 if (human && Rand.Chance(resident.RaceProps.manhunterOnDamageChance)
                     && !resident.InMentalState
                     && resident.mindState.mentalStateHandler.TryStartMentalState(
@@ -467,13 +467,11 @@ namespace ZoologyMod
             // Building_Casket rechecks acceptance after the pawn has been despawned.
             if (acceptingPawn != null && thing == acceptingPawn)
                 return base.Accepts(thing);
-            if (thing is not Pawn pawn || pawn.Dead || Contains(pawn)
-                || (OwnInfant(pawn) && (!FamilyMemberAllowed(pawn) || !CanShelterInfant(pawn)))
+            if (!Spawned || thing is not Pawn pawn || pawn.Dead || Contains(pawn)
+                || (OwnInfant(pawn) && (!FamilyMemberAllowed(pawn) || !CanShelterInfant(pawn, this)))
                 || (!FamilyMemberAllowed(pawn) && !ModConstants.OrdinaryBurrowAllowed(pawn)
                     && !AnimalWinterDormancy.CanUseWinterDen(pawn))
-                || !AnimalDefense.CanUseShelter(pawn)
-                || (pawn.TryGetComp<CompAnimalStrategyState>()?.burrowReentryAfter ?? 0)
-                    > GenTicks.TicksGame
+                || !AnimalDefense.CanUseShelter(pawn, this)
                 || !SafeToJoin(pawn))
                 return false;
 
@@ -529,10 +527,20 @@ namespace ZoologyMod
             bool maternalWinter = ModConstants.FamilyDenAllowed(pawn) && winterEntry
                 && AnimalWinterDormancy.MaternityDenning(pawn);
 
+            bool attemptedDisplacement = false;
             for (int i = innerContainer.Count - 1; i >= 0; i--)
-                if (innerContainer[i] is Pawn resident
+                if (i < innerContainer.Count && innerContainer[i] is Pawn resident
                     && Threatens(pawn, resident))
+                {
+                    attemptedDisplacement = true;
                     ExitFamily(resident, pawn, false, true);
+                }
+
+            // Do not admit a predator if a victim could not be displaced.
+            if (attemptedDisplacement)
+                for (int i = 0; i < innerContainer.Count; i++)
+                    if (innerContainer[i] is Pawn remaining && Threatens(pawn, remaining))
+                        return false;
 
             Map originalMap = Map;
             IntVec3 originalPos = pawn.Spawned ? pawn.Position : Position;
@@ -568,9 +576,9 @@ namespace ZoologyMod
             if (ModConstants.FamilyDenAllowed(pawn) && pawn.relations != null)
                 foreach (Pawn infant in pawn.relations.Children)
                     if (infant?.Spawned == true && infant.Map == Map
-                        && InfantOf(infant, pawn) && CanShelterInfant(infant)
+                        && InfantOf(infant, pawn) && CanShelterInfant(infant, this)
                         && infant.Position.InHorDistOf(Position, Settings.searchRadius)
-                        && AnimalDefense.CanUseShelter(infant)
+                        && AnimalDefense.CanUseShelter(infant, this)
                         && !ZoologyFleeSafetyUtility.IsPawnUnderMeleeAttack(infant)
                         && infant.CanReserveAndReach(this, PathEndMode.OnCell,
                             Danger.Some, int.MaxValue, 0))
@@ -614,16 +622,12 @@ namespace ZoologyMod
                     || !displaced && AnimalLifeStageUtility.IsAnimalInfantLifeStage(
                         member.ageTracker?.CurLifeStage))
                     continue;
-                CompAnimalStrategyState state = member.TryGetComp<CompAnimalStrategyState>();
-                if (state != null)
-                {
-                    if (hungry) state.groundEscapeUntilFed = true;
-                    if (displaced)
-                        state.burrowReentryAfter =
-                            GenTicks.TicksGame + Settings.forcedExitReentryDelay;
-                }
                 if (Drop(member) && member.Spawned)
+                {
+                    if (displaced)
+                        member.TryGetComp<CompAnimalStrategyState>()?.AvoidBurrow(this);
                     AnimalDefense.StartGroundEscape(member, attacker, hungry);
+                }
             }
         }
 
@@ -683,23 +687,17 @@ namespace ZoologyMod
             NotifyAttacked(excavator, targetedChild);
             for (int i = innerContainer.Count - 1; i >= 0; i--)
             {
-                if (i >= innerContainer.Count || innerContainer[i] is not Pawn resident)
-                    continue;
-                CompAnimalStrategyState state = resident.TryGetComp<CompAnimalStrategyState>();
-                if (state != null)
+                if (i >= innerContainer.Count) continue;
+                Thing content = innerContainer[i];
+                if (!Drop(content)) continue;
+                if (content is Pawn resident && resident.Spawned && !resident.Dead)
                 {
-                    state.burrowReentryAfter =
-                        GenTicks.TicksGame + Settings.forcedExitReentryDelay;
-                    state.nextDefensePlan = 0;
-                }
-                if (Drop(resident) && resident.Spawned && !resident.Dead)
-                {
+                    resident.TryGetComp<CompAnimalStrategyState>()?.AvoidBurrow(this);
                     if (resident.CurJob != null)
                         resident.jobs.EndCurrentJob(JobCondition.InterruptForced, false);
                     AnimalDefense.StartGroundEscape(resident, excavator, false);
                 }
             }
-            EjectContents(); // Eject non-Pawn contents too, without extra lists.
             if (Spawned && innerContainer.Count == 0)
                 Destroy(DestroyMode.Vanish);
         }

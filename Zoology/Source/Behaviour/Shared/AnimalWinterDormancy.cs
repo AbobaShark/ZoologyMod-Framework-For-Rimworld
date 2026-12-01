@@ -123,8 +123,7 @@ namespace ZoologyMod
                 return null;
 
             CompAnimalStrategyState state = pawn.TryGetComp<CompAnimalStrategyState>();
-            if (state == null || state.nextWinterDecision > GenTicks.TicksGame
-                || state.burrowReentryAfter > GenTicks.TicksGame)
+            if (state == null || state.nextWinterDecision > GenTicks.TicksGame)
                 return null;
             state.nextWinterDecision = GenTicks.TicksGame + GenDate.TicksPerDay;
 
