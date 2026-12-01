@@ -322,15 +322,12 @@ namespace ZoologyMod
                     threats.RemoveAt(i);
         }
 
-        public static bool CanUseShelter(Pawn pawn, Building_AnimalBurrow destination = null)
+        public static bool CanUseShelter(Pawn pawn)
         {
-            if (destination != null && pawn.TryGetComp<CompAnimalStrategyState>()?.AvoidsBurrow(destination) == true)
-                return false;
             if (!FamilyFoodReady(pawn)) return false;
             if (ChildcareUtility.IsAnimalChild(pawn) && ChildcareUtility.TryGetKnownBiologicalMother(pawn, out Pawn mother)
-                && mother != pawn && mother.TryGetComp<CompAnimalStrategyState>() is CompAnimalStrategyState parentState
-                && (destination != null && parentState.AvoidsBurrow(destination)
-                    || !FamilyFoodReady(mother))) return false;
+                && mother != pawn && mother.TryGetComp<CompAnimalStrategyState>() != null
+                && !FamilyFoodReady(mother)) return false;
             return true;
         }
         private static bool FamilyFoodReady(Pawn pawn)

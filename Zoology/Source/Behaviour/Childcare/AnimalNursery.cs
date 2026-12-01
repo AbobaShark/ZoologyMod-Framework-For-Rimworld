@@ -812,7 +812,6 @@ namespace ZoologyMod
             // Accept either the mother's carry tracker or the final den owner.
             this.FailOn(() => !ModConstants.FamilyDenAllowed(pawn)
                 || TargetB.Thing is not Building_AnimalBurrow destination
-                || pawn.TryGetComp<CompAnimalStrategyState>()?.AvoidsBurrow(destination) == true
                 || intendedBaby == null || !Building_AnimalBurrow.CanShelterInfant(intendedBaby, destination)
                 || intendedBaby.Dead || intendedBaby.Destroyed
                 || (!intendedBaby.Spawned

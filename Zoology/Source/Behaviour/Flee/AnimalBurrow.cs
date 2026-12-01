@@ -21,6 +21,8 @@ namespace ZoologyMod
         private int enteredAt;
         private float entranceBodySize = 2f;
         private float totalBodyCapacity = 2f;
+        private Dictionary<int, int> excavatedReentryUntil;
+        private int latestExcavatedReentryUntil;
 
         public static AnimalRefugeDef Settings =>
             DefDatabase<AnimalRefugeDef>.GetNamed("Zoology_AnimalRefuges");
@@ -111,6 +113,7 @@ namespace ZoologyMod
         internal bool CanReuseEventually(Pawn pawn, float size)
         {
             if (pawn == null || !Spawned || pawn.Map != Map
+                || ReentryBlocked(pawn)
                 || (FamilyNeedsDen && familyMother != pawn)) return false;
             return size <= entranceBodySize + 0.0001f && size <= totalBodyCapacity + 0.0001f;
         }
@@ -118,8 +121,20 @@ namespace ZoologyMod
         internal bool HasYoungFor(Pawn mother) => Spawned && mother != null
             && familyMother == mother && HasDependentYoung;
 
-        private bool ReentryBlocked(Pawn pawn) =>
-            pawn?.TryGetComp<CompAnimalStrategyState>()?.AvoidsBurrow(this) == true;
+        private bool ReentryBlocked(Pawn pawn)
+        {
+            if (excavatedReentryUntil == null) return false;
+            int now = GenTicks.TicksGame;
+            if (now >= latestExcavatedReentryUntil)
+            {
+                excavatedReentryUntil = null;
+                latestExcavatedReentryUntil = 0;
+                return false;
+            }
+            return pawn != null
+                && excavatedReentryUntil.TryGetValue(pawn.thingIDNumber, out int until)
+                && now < until;
+        }
 
         internal static bool CanShelterInfant(Pawn baby, Building_AnimalBurrow destination = null)
         {
@@ -273,7 +288,7 @@ namespace ZoologyMod
             if (!ModConstants.FamilyDenAllowed(carrier)) return false;
             Pawn baby = carrier?.carryTracker?.CarriedThing as Pawn;
             if (!Spawned || carrier == null || carrier != familyMother
-                || carrier.Map != Map || ReentryBlocked(carrier)
+                || carrier.Map != Map
                 || !OwnInfant(baby) || !CanShelterInfant(baby, this))
                 return false;
             // The carrying check is intentionally independent of BodySize:
@@ -400,7 +415,8 @@ namespace ZoologyMod
                     || !AnimalWinterDormancy.IsDormant(resident))
                     continue;
                 if (!Drop(resident) || !resident.Spawned || resident.Dead) continue;
-                resident.TryGetComp<CompAnimalStrategyState>()?.AvoidBurrow(this);
+                if (resident.TryGetComp<CompAnimalStrategyState>() is CompAnimalStrategyState state)
+                    state.nextDefensePlan = 0;
                 if (human && Rand.Chance(resident.RaceProps.manhunterOnDamageChance)
                     && !resident.InMentalState
                     && resident.mindState.mentalStateHandler.TryStartMentalState(
@@ -471,7 +487,7 @@ namespace ZoologyMod
                 || (OwnInfant(pawn) && (!FamilyMemberAllowed(pawn) || !CanShelterInfant(pawn, this)))
                 || (!FamilyMemberAllowed(pawn) && !ModConstants.OrdinaryBurrowAllowed(pawn)
                     && !AnimalWinterDormancy.CanUseWinterDen(pawn))
-                || !AnimalDefense.CanUseShelter(pawn, this)
+                || ReentryBlocked(pawn) || !AnimalDefense.CanUseShelter(pawn)
                 || !SafeToJoin(pawn))
                 return false;
 
@@ -578,7 +594,7 @@ namespace ZoologyMod
                     if (infant?.Spawned == true && infant.Map == Map
                         && InfantOf(infant, pawn) && CanShelterInfant(infant, this)
                         && infant.Position.InHorDistOf(Position, Settings.searchRadius)
-                        && AnimalDefense.CanUseShelter(infant, this)
+                        && AnimalDefense.CanUseShelter(infant)
                         && !ZoologyFleeSafetyUtility.IsPawnUnderMeleeAttack(infant)
                         && infant.CanReserveAndReach(this, PathEndMode.OnCell,
                             Danger.Some, int.MaxValue, 0))
@@ -623,11 +639,7 @@ namespace ZoologyMod
                         member.ageTracker?.CurLifeStage))
                     continue;
                 if (Drop(member) && member.Spawned)
-                {
-                    if (displaced)
-                        member.TryGetComp<CompAnimalStrategyState>()?.AvoidBurrow(this);
                     AnimalDefense.StartGroundEscape(member, attacker, hungry);
-                }
             }
         }
 
@@ -684,6 +696,13 @@ namespace ZoologyMod
         public void Excavate(Pawn excavator, Pawn targetedChild = null)
         {
             if (!Spawned) return;
+            // Keep the original occupants, including those released by the
+            // final attack response, until the outcome of excavation is known.
+            List<Pawn> occupants = null;
+            for (int i = 0; i < innerContainer.Count; i++)
+                if (innerContainer[i] is Pawn resident && !resident.Dead)
+                    (occupants ??= new List<Pawn>()).Add(resident);
+
             NotifyAttacked(excavator, targetedChild);
             for (int i = innerContainer.Count - 1; i >= 0; i--)
             {
@@ -692,14 +711,36 @@ namespace ZoologyMod
                 if (!Drop(content)) continue;
                 if (content is Pawn resident && resident.Spawned && !resident.Dead)
                 {
-                    resident.TryGetComp<CompAnimalStrategyState>()?.AvoidBurrow(this);
+                    if (resident.TryGetComp<CompAnimalStrategyState>() is CompAnimalStrategyState state)
+                        state.nextDefensePlan = 0;
                     if (resident.CurJob != null)
                         resident.jobs.EndCurrentJob(JobCondition.InterruptForced, false);
                     AnimalDefense.StartGroundEscape(resident, excavator, false);
                 }
             }
             if (Spawned && innerContainer.Count == 0)
+            {
                 Destroy(DestroyMode.Vanish);
+                return;
+            }
+            if (!Spawned || occupants == null) return;
+
+            // Only a surviving, incompletely excavated refuge can prevent
+            // its successfully extracted occupants from reentering.
+            int now = GenTicks.TicksGame;
+            int until = now + Settings.forcedExitReentryDelay;
+            if (until <= now) return;
+            if (now >= latestExcavatedReentryUntil)
+            {
+                excavatedReentryUntil = null;
+                latestExcavatedReentryUntil = 0;
+            }
+            foreach (Pawn resident in occupants)
+                if (resident.Spawned && !resident.Dead && !Contains(resident))
+                {
+                    (excavatedReentryUntil ??= new Dictionary<int, int>())[resident.thingIDNumber] = until;
+                    latestExcavatedReentryUntil = Math.Max(latestExcavatedReentryUntil, until);
+                }
         }
 
         public override void ExposeData()
@@ -710,6 +751,18 @@ namespace ZoologyMod
             Scribe_Values.Look(ref entranceBodySize, "entranceBodySize", 2f);
             Scribe_Values.Look(ref totalBodyCapacity, "totalBodyCapacity", 2f);
             Scribe_References.Look(ref familyMother, "zoologyFamilyBurrowMother");
+            if (Scribe.mode == LoadSaveMode.Saving && excavatedReentryUntil != null
+                && (Find.TickManager?.TicksGame ?? 0) >= latestExcavatedReentryUntil)
+            {
+                excavatedReentryUntil = null;
+                latestExcavatedReentryUntil = 0;
+            }
+            if (Scribe.mode != LoadSaveMode.Saving || excavatedReentryUntil != null)
+            {
+                Scribe_Collections.Look(ref excavatedReentryUntil, "excavatedReentryUntil",
+                    LookMode.Value, LookMode.Value);
+                Scribe_Values.Look(ref latestExcavatedReentryUntil, "latestExcavatedReentryUntil");
+            }
         }
 
         private static bool TickWoundLicking(Pawn pawn)

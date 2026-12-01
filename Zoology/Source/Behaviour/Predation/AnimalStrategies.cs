@@ -60,8 +60,6 @@ namespace ZoologyMod
         public bool realisticLitter;
         public bool realisticClutch;
         public bool groundEscapeUntilFed;
-        private Building_AnimalBurrow avoidedBurrow;
-        private int avoidBurrowUntil;
         public int nextBurrowHuntPlan;
         public int burrowWoundLickFinishTick;
         public int nextWildHarvestPlan, nextWildForagePlan, nextNaturalFoodScan;
@@ -79,30 +77,12 @@ namespace ZoologyMod
             if (select != null) yield return select;
         }
 
-        internal void AvoidBurrow(Building_AnimalBurrow burrow)
-        {
-            if (burrow?.Spawned != true) return;
-            avoidedBurrow = burrow;
-            avoidBurrowUntil = GenTicks.TicksGame + Building_AnimalBurrow.Settings.forcedExitReentryDelay;
-            nextDefensePlan = 0;
-        }
-
-        internal bool AvoidsBurrow(Building_AnimalBurrow burrow) =>
-            burrow != null && avoidedBurrow == burrow && burrow.Spawned
-            && avoidBurrowUntil > GenTicks.TicksGame;
-
         private void PruneRefugeReferences()
         {
             familiarBurrows ??= new List<Building_AnimalBurrow>();
             familiarBurrows.RemoveAll(b => b == null || b.Destroyed);
             if (familyBurrow?.Destroyed == true) familyBurrow = null;
             if (shelter?.Destroyed == true) shelter = null;
-            if (avoidedBurrow == null || avoidedBurrow.Destroyed
-                || avoidBurrowUntil <= (Find.TickManager?.TicksGame ?? 0))
-            {
-                avoidedBurrow = null;
-                avoidBurrowUntil = 0;
-            }
         }
 
         public override void PostExposeData()
@@ -133,8 +113,6 @@ namespace ZoologyMod
             Scribe_Values.Look(ref realisticClutch, "realisticClutch");
             Scribe_Values.Look(ref reproductivePauseUntil, "reproductivePauseUntil");
             Scribe_Values.Look(ref groundEscapeUntilFed, "groundEscapeUntilFed");
-            Scribe_References.Look(ref avoidedBurrow, "avoidedBurrow");
-            Scribe_Values.Look(ref avoidBurrowUntil, "avoidBurrowUntil");
             Scribe_Values.Look(ref burrowWoundLickFinishTick, "burrowWoundLickFinishTick");
             Scribe_Values.Look(ref fleeingSince, "fleeingSince", -1);
             Scribe_References.Look(ref fleeThreat, "fleeThreat");
