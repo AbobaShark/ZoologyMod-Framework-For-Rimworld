@@ -34,6 +34,7 @@ namespace ZoologyMod
         public const bool DefaultEnableAnimalChildcare = true;
         public const bool DefaultEnableAdvancedReproductiveBehavior = true;
         public const bool DefaultEnableAdvancedThreatAvoidance = true;
+        public const bool DefaultShowTreeClimbingIndicator = true;
         public const bool DefaultEnableWaterHabitatBehavior = true;
         public const bool DefaultEnableWinterDormancy = true;
         public const bool DefaultAllowTamedAnimalWinterDormancy = false;

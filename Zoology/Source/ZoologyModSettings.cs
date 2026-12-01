@@ -45,6 +45,7 @@ namespace ZoologyMod
         public bool RealisticCaptiveGestation = false;
         public bool RealisticOffspringCounts = false;
         public bool EnableAdvancedThreatAvoidance = ModConstants.DefaultEnableAdvancedThreatAvoidance;
+        public bool ShowTreeClimbingIndicator = ModConstants.DefaultShowTreeClimbingIndicator;
         public bool EnableWaterHabitatBehavior = ModConstants.DefaultEnableWaterHabitatBehavior;
         public bool EnableWinterDormancy = ModConstants.DefaultEnableWinterDormancy;
         public bool AllowTamedAnimalWinterDormancy = ModConstants.DefaultAllowTamedAnimalWinterDormancy;
@@ -462,7 +463,7 @@ namespace ZoologyMod
                 case SettingsPage.Combat:
                     return 580f;
                 case SettingsPage.OtherBehavior:
-                    return 2450f
+                    return 2485f
                         + (EnableAdvancedThreatAvoidance ? 35f : 0f)
                         + (EnableWinterDormancy ? 35f : 0f)
                         + ((EnablePetPlay || EnablePetBonding) ? 96f : 0f)
@@ -823,6 +824,8 @@ namespace ZoologyMod
             if (EnableAdvancedThreatAvoidance)
                 list.CheckboxLabeled("Zoology_TamedAnimalBurrows_Label".Translate(),
                     ref AllowTamedAnimalBurrows, "Zoology_TamedAnimalBurrows_Desc".Translate());
+            list.CheckboxLabeled("Zoology_ShowTreeClimbingIndicator_Label".Translate(),
+                ref ShowTreeClimbingIndicator, "Zoology_ShowTreeClimbingIndicator_Desc".Translate());
             list.GapLine(12f);
             list.CheckboxLabeled("Zoology_EnableWaterHabitatBehavior_Label".Translate(),
                 ref EnableWaterHabitatBehavior,
@@ -1178,6 +1181,7 @@ namespace ZoologyMod
             RealisticCaptiveGestation = false;
             RealisticOffspringCounts = false;
             EnableAdvancedThreatAvoidance = ModConstants.DefaultEnableAdvancedThreatAvoidance;
+            ShowTreeClimbingIndicator = ModConstants.DefaultShowTreeClimbingIndicator;
             EnableWaterHabitatBehavior = ModConstants.DefaultEnableWaterHabitatBehavior;
             EnableWinterDormancy = ModConstants.DefaultEnableWinterDormancy;
             AllowTamedAnimalWinterDormancy = ModConstants.DefaultAllowTamedAnimalWinterDormancy;
@@ -1300,6 +1304,7 @@ namespace ZoologyMod
             Scribe_Values.Look(ref RealisticCaptiveGestation, "RealisticCaptiveGestation", false);
             Scribe_Values.Look(ref RealisticOffspringCounts, "RealisticOffspringCounts", false);
             Scribe_Values.Look(ref EnableAdvancedThreatAvoidance, "EnableAdvancedThreatAvoidance", ModConstants.DefaultEnableAdvancedThreatAvoidance);
+            Scribe_Values.Look(ref ShowTreeClimbingIndicator, "ShowTreeClimbingIndicator", ModConstants.DefaultShowTreeClimbingIndicator);
             Scribe_Values.Look(ref EnableWaterHabitatBehavior, "EnableWaterHabitatBehavior", ModConstants.DefaultEnableWaterHabitatBehavior);
             Scribe_Values.Look(ref EnableWinterDormancy, "EnableWinterDormancy", ModConstants.DefaultEnableWinterDormancy);
             Scribe_Values.Look(ref AllowTamedAnimalWinterDormancy, "AllowTamedAnimalWinterDormancy", ModConstants.DefaultAllowTamedAnimalWinterDormancy);
@@ -1406,6 +1411,7 @@ namespace ZoologyMod
                 hash = hash * 31 + (EnableAnimalBarn ? 1 : 0);
                 hash = hash * 31 + (HideBarnAnimalsFromAnimalTab ? 1 : 0);
                 hash = hash * 31 + (EnableCustomFleeDanger ? 1 : 0);
+                hash = hash * 31 + (ShowTreeClimbingIndicator ? 1 : 0);
                 hash = hash * 31 + (EnableIgnoreSmallPetsByRaiders ? 1 : 0);
                 hash = hash * 31 + (EnableSmallPetNoMeleeRetaliation ? 1 : 0);
                 hash = hash * 31 + (EnablePreyFleeFromPredators ? 1 : 0);

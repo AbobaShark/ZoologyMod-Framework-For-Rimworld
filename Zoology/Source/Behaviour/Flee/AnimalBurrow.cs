@@ -594,7 +594,8 @@ namespace ZoologyMod
                 }
             }
             EjectContents(); // Eject non-Pawn contents too, without extra lists.
-
+            if (Spawned && innerContainer.Count == 0)
+                Destroy(DestroyMode.Vanish);
         }
 
         public override void ExposeData()

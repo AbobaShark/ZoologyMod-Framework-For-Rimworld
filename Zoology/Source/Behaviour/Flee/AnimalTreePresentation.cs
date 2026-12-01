@@ -22,6 +22,9 @@ namespace ZoologyMod
     [HarmonyPatch(typeof(Pawn), nameof(Pawn.DrawGUIOverlay))]
     internal static class Patch_TreeHeightArrow
     {
+        private static bool Prepare() => ZoologyMod.Settings?.ShowTreeClimbingIndicator
+            ?? ModConstants.DefaultShowTreeClimbingIndicator;
+
         static void Postfix(Pawn __instance)
         {
             if (!AnimalDefense.IsInTree(__instance) || !__instance.Spawned || __instance.Position.Fogged(__instance.Map)) return;
