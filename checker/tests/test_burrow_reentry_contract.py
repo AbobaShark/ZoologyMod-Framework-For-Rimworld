@@ -1,4 +1,4 @@
-"""Only a surviving excavated burrow may temporarily reject extracted animals."""
+"""Forced exits temporarily block reentry to the same surviving burrow."""
 from pathlib import Path
 import unittest
 
@@ -14,11 +14,11 @@ class BurrowReentryContracts(unittest.TestCase):
         burrow = read("Flee/AnimalBurrow.cs")
         policy = burrow.split("private bool ReentryBlocked", 1)[1].split(
             "internal static bool CanShelterInfant", 1)[0]
-        self.assertLess(policy.index("if (excavatedReentryUntil == null) return false;"),
+        self.assertLess(policy.index("if (forcedReentryUntil == null) return false;"),
                         policy.index("GenTicks.TicksGame"))
-        self.assertIn("excavatedReentryUntil.TryGetValue(pawn.thingIDNumber, out int until)", policy)
+        self.assertIn("forcedReentryUntil.TryGetValue(pawn.thingIDNumber, out int until)", policy)
         self.assertIn("now < until", policy)
-        self.assertIn("excavatedReentryUntil = null;", policy)
+        self.assertIn("forcedReentryUntil = null;", policy)
         self.assertIn("|| ReentryBlocked(pawn)", burrow)
         self.assertIn("CanShelterInfant(baby, this)", burrow)
         self.assertNotIn("ReentryBlocked(carrier)", burrow)
@@ -29,21 +29,34 @@ class BurrowReentryContracts(unittest.TestCase):
                      "Shared/AnimalWinterDormancy.cs", "Childcare/AnimalNursery.cs"):
             with self.subTest(path=path):
                 source = read(path)
-                self.assertNotIn("excavatedReentryUntil", source)
+                self.assertNotIn("forcedReentryUntil", source)
                 self.assertNotIn("AvoidsBurrow(", source)
                 self.assertNotIn("burrowReentryAfter", source)
 
-    def test_only_failed_excavation_records_successfully_extracted_pawns(self):
+    def test_failed_excavation_records_only_successfully_extracted_pawns(self):
         burrow = read("Flee/AnimalBurrow.cs")
         excavation = burrow.split("public void Excavate(", 1)[1].split("public override void ExposeData", 1)[0]
         self.assertLess(excavation.index("Destroy(DestroyMode.Vanish);"),
-                        excavation.index("new Dictionary<int, int>()"))
+                        excavation.index("BlockForcedReentry(resident);"))
         self.assertIn("Destroy(DestroyMode.Vanish);\n                return;", excavation)
         self.assertIn("if (!Spawned || occupants == null) return;", excavation)
-        self.assertIn("resident.Spawned && !resident.Dead && !Contains(resident)", excavation)
+        self.assertIn("NotifyAttacked(excavator, targetedChild, deferReentryBlock: true);", excavation)
+        block = burrow.split("private void BlockForcedReentry", 1)[1].split(
+            "internal static bool CanShelterInfant", 1)[0]
+        self.assertIn("!Spawned || pawn?.Spawned != true || pawn.Dead || Contains(pawn)", block)
         self.assertEqual(burrow.count("new Dictionary<int, int>()"), 1)
-        self.assertNotIn("excavatedReentryUntil", burrow.split("protected override void Tick()", 1)[1])
+        self.assertNotIn("forcedReentryUntil", burrow.split("protected override void Tick()", 1)[1])
         self.assertNotIn("EjectContents()", excavation)
+
+    def test_forced_waking_and_predator_displacement_use_same_local_timer(self):
+        burrow = read("Flee/AnimalBurrow.cs")
+        wake = burrow.split("internal void WakeDormantOccupants", 1)[1].split("public void NotifyAttacked", 1)[0]
+        self.assertLess(wake.index("!Drop(resident)"),
+                        wake.index("if (!deferReentryBlock) BlockForcedReentry(resident);"))
+        exit_family = burrow.split("private void ExitFamily", 1)[1].split("private bool Drop", 1)[0]
+        self.assertLess(exit_family.index("if (Drop(member) && member.Spawned)"),
+                        exit_family.index("if (displaced) BlockForcedReentry(member);"))
+        self.assertEqual(burrow.count("BlockForcedReentry("), 4)
 
     def test_family_displacement_cannot_overrun_or_admit_predator_after_failed_drop(self):
         burrow = read("Flee/AnimalBurrow.cs")

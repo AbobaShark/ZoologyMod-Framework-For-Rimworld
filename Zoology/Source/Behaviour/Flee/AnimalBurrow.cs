@@ -21,8 +21,8 @@ namespace ZoologyMod
         private int enteredAt;
         private float entranceBodySize = 2f;
         private float totalBodyCapacity = 2f;
-        private Dictionary<int, int> excavatedReentryUntil;
-        private int latestExcavatedReentryUntil;
+        private Dictionary<int, int> forcedReentryUntil;
+        private int latestForcedReentryUntil;
 
         public static AnimalRefugeDef Settings =>
             DefDatabase<AnimalRefugeDef>.GetNamed("Zoology_AnimalRefuges");
@@ -123,17 +123,32 @@ namespace ZoologyMod
 
         private bool ReentryBlocked(Pawn pawn)
         {
-            if (excavatedReentryUntil == null) return false;
+            if (forcedReentryUntil == null) return false;
             int now = GenTicks.TicksGame;
-            if (now >= latestExcavatedReentryUntil)
+            if (now >= latestForcedReentryUntil)
             {
-                excavatedReentryUntil = null;
-                latestExcavatedReentryUntil = 0;
+                forcedReentryUntil = null;
+                latestForcedReentryUntil = 0;
                 return false;
             }
             return pawn != null
-                && excavatedReentryUntil.TryGetValue(pawn.thingIDNumber, out int until)
+                && forcedReentryUntil.TryGetValue(pawn.thingIDNumber, out int until)
                 && now < until;
+        }
+
+        private void BlockForcedReentry(Pawn pawn)
+        {
+            if (!Spawned || pawn?.Spawned != true || pawn.Dead || Contains(pawn)) return;
+            int now = GenTicks.TicksGame;
+            int until = now + Settings.forcedExitReentryDelay;
+            if (until <= now) return;
+            if (now >= latestForcedReentryUntil)
+            {
+                forcedReentryUntil = null;
+                latestForcedReentryUntil = 0;
+            }
+            (forcedReentryUntil ??= new Dictionary<int, int>())[pawn.thingIDNumber] = until;
+            latestForcedReentryUntil = Math.Max(latestForcedReentryUntil, until);
         }
 
         internal static bool CanShelterInfant(Pawn baby, Building_AnimalBurrow destination = null)
@@ -405,7 +420,7 @@ namespace ZoologyMod
         // Shared response for the start of digging, an ongoing excavation,
         // damage, and the final opening. The attacker is always the actual
         // digger, never an inferred nearby pawn.
-        internal void WakeDormantOccupants(Pawn attacker)
+        internal void WakeDormantOccupants(Pawn attacker, bool deferReentryBlock = false)
         {
             if (!Spawned) return;
             bool human = attacker?.RaceProps?.Humanlike == true;
@@ -415,6 +430,7 @@ namespace ZoologyMod
                     || !AnimalWinterDormancy.IsDormant(resident))
                     continue;
                 if (!Drop(resident) || !resident.Spawned || resident.Dead) continue;
+                if (!deferReentryBlock) BlockForcedReentry(resident);
                 if (resident.TryGetComp<CompAnimalStrategyState>() is CompAnimalStrategyState state)
                     state.nextDefensePlan = 0;
                 if (human && Rand.Chance(resident.RaceProps.manhunterOnDamageChance)
@@ -429,7 +445,7 @@ namespace ZoologyMod
             }
         }
 
-        public void NotifyAttacked(Pawn attacker, Pawn targetedChild = null)
+        public void NotifyAttacked(Pawn attacker, Pawn targetedChild = null, bool deferReentryBlock = false)
         {
             if (!Spawned || attacker?.Spawned != true || attacker.Dead || attacker.Map != Map)
                 return;
@@ -453,7 +469,7 @@ namespace ZoologyMod
                     ChildcareDefenseUtility.TryOrderProtection(mother, attacker, protectedChild);
             }
 
-            WakeDormantOccupants(attacker);
+            WakeDormantOccupants(attacker, deferReentryBlock);
         }
 
         private bool SafeToJoin(Pawn incoming)
@@ -639,7 +655,10 @@ namespace ZoologyMod
                         member.ageTracker?.CurLifeStage))
                     continue;
                 if (Drop(member) && member.Spawned)
+                {
+                    if (displaced) BlockForcedReentry(member);
                     AnimalDefense.StartGroundEscape(member, attacker, hungry);
+                }
             }
         }
 
@@ -703,7 +722,7 @@ namespace ZoologyMod
                 if (innerContainer[i] is Pawn resident && !resident.Dead)
                     (occupants ??= new List<Pawn>()).Add(resident);
 
-            NotifyAttacked(excavator, targetedChild);
+            NotifyAttacked(excavator, targetedChild, deferReentryBlock: true);
             for (int i = innerContainer.Count - 1; i >= 0; i--)
             {
                 if (i >= innerContainer.Count) continue;
@@ -725,22 +744,8 @@ namespace ZoologyMod
             }
             if (!Spawned || occupants == null) return;
 
-            // Only a surviving, incompletely excavated refuge can prevent
-            // its successfully extracted occupants from reentering.
-            int now = GenTicks.TicksGame;
-            int until = now + Settings.forcedExitReentryDelay;
-            if (until <= now) return;
-            if (now >= latestExcavatedReentryUntil)
-            {
-                excavatedReentryUntil = null;
-                latestExcavatedReentryUntil = 0;
-            }
             foreach (Pawn resident in occupants)
-                if (resident.Spawned && !resident.Dead && !Contains(resident))
-                {
-                    (excavatedReentryUntil ??= new Dictionary<int, int>())[resident.thingIDNumber] = until;
-                    latestExcavatedReentryUntil = Math.Max(latestExcavatedReentryUntil, until);
-                }
+                BlockForcedReentry(resident);
         }
 
         public override void ExposeData()
@@ -751,17 +756,17 @@ namespace ZoologyMod
             Scribe_Values.Look(ref entranceBodySize, "entranceBodySize", 2f);
             Scribe_Values.Look(ref totalBodyCapacity, "totalBodyCapacity", 2f);
             Scribe_References.Look(ref familyMother, "zoologyFamilyBurrowMother");
-            if (Scribe.mode == LoadSaveMode.Saving && excavatedReentryUntil != null
-                && (Find.TickManager?.TicksGame ?? 0) >= latestExcavatedReentryUntil)
+            if (Scribe.mode == LoadSaveMode.Saving && forcedReentryUntil != null
+                && (Find.TickManager?.TicksGame ?? 0) >= latestForcedReentryUntil)
             {
-                excavatedReentryUntil = null;
-                latestExcavatedReentryUntil = 0;
+                forcedReentryUntil = null;
+                latestForcedReentryUntil = 0;
             }
-            if (Scribe.mode != LoadSaveMode.Saving || excavatedReentryUntil != null)
+            if (Scribe.mode != LoadSaveMode.Saving || forcedReentryUntil != null)
             {
-                Scribe_Collections.Look(ref excavatedReentryUntil, "excavatedReentryUntil",
+                Scribe_Collections.Look(ref forcedReentryUntil, "forcedReentryUntil",
                     LookMode.Value, LookMode.Value);
-                Scribe_Values.Look(ref latestExcavatedReentryUntil, "latestExcavatedReentryUntil");
+                Scribe_Values.Look(ref latestForcedReentryUntil, "latestForcedReentryUntil");
             }
         }
 
