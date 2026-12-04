@@ -761,6 +761,7 @@ namespace ZoologyMod
 
         private static bool CanPlanShelter(Pawn pawn) =>
             pawn.Spawned && !pawn.Downed && !pawn.InMentalState
+            && pawn.roping?.IsRoped != true
             && pawn.mindState?.meleeThreat == null && pawn.mindState?.enemyTarget == null
             && !ZoologyFleeSafetyUtility.IsPawnUnderMeleeAttack(pawn)
             && AnimalDefense.CanUseShelter(pawn)
@@ -900,7 +901,8 @@ namespace ZoologyMod
         private static void Postfix(Pawn pawn, ref Job __result)
         {
             if (!ModConstants.AdvancedThreatAvoidance || pawn?.RaceProps?.Animal != true
-                || __result?.def != JobDefOf.LayDown || __result.targetA.HasThing)
+                || __result?.def != JobDefOf.LayDown || __result.targetA.HasThing
+                || __result.startInvoluntarySleep)
                 return;
             Job refuge = JobGiver_AnimalBurrow.FindSleepRefuge(pawn);
             if (refuge == null) return;
@@ -955,8 +957,7 @@ namespace ZoologyMod
                 }
 
                 if (job.count == (int)AnimalShelterDigPurpose.Burrow
-                    && index?.HasPotentialBurrow(pawn, Danger.None,
-                        familiarOnly: pawn.needs?.rest?.CurLevelPercentage < 0.3f) == true)
+                    && index?.HasPotentialBurrow(pawn, Danger.None, familiarOnly: false) == true)
                     return;
                 ThingDef shelter = Building_AnimalBurrow.SelectDefFor(pawn);
                 if (!JobGiver_AnimalBurrow.Diggable(pawn, TargetA.Cell, shelter))

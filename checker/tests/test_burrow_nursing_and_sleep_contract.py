@@ -15,9 +15,10 @@ class BurrowNursingAndSleepContracts(unittest.TestCase):
         tick = burrow.split("protected override void Tick()", 1)[1]
         self.assertIn("motherPresent && !mom.Spawned && Contains(mom)", tick)
         self.assertNotIn("mom.Position.InHorDistOf(Position, 4f)", tick)
-        self.assertIn("&& !(IsNursingAtEntrance(mom) && AnimalLactationUtility.CanMotherFeed(mom))", tick)
+        self.assertIn("&& !(CanNurseAtEntrance(mom, infant) && AnimalLactationUtility.CanMotherFeed(mom))", tick)
         lactation = read("Lactation/AnimalLactationUtility.cs")
-        self.assertIn("burrow.Contains(mom) || burrow.IsNursingAtEntrance(mom)", lactation)
+        self.assertIn("burrow.Contains(mom) || burrow.CanNurseAtEntrance(mom, pup)", lactation)
+        self.assertIn("OwnInfant(infant) && Contains(infant) && IsNursingAtEntrance(mother)", burrow)
         self.assertNotIn("mom.Position.InHorDistOf(burrow.Position, 4f)", lactation)
 
     def test_entrance_nursing_is_an_elapsed_timed_job(self):
@@ -44,6 +45,8 @@ class BurrowNursingAndSleepContracts(unittest.TestCase):
         self.assertIn("JobGiver_AnimalBurrow.FindSleepRefuge(pawn)", patch)
         self.assertIn("if (refuge == null) return;", patch)
         self.assertIn("JobMaker.ReturnToPool(__result)", patch)
+        self.assertIn("__result.startInvoluntarySleep", patch)
+        self.assertIn("pawn.roping?.IsRoped != true", refuges)
         sleep = refuges.split("internal static Job FindSleepRefuge", 1)[1].split(
             "internal static bool Diggable", 1)[0]
         self.assertNotIn("0.3f", sleep)
@@ -60,6 +63,9 @@ class BurrowNursingAndSleepContracts(unittest.TestCase):
         self.assertLess(search.index("return known;"), search.index("budgetUnfamiliar && !TryPlan()"))
         self.assertLess(search.index("budgetUnfamiliar && !TryPlan()"),
                         search.index("foreach (Building_AnimalBurrow den in Burrows)"))
+        dig = refuges.split("class JobDriver_DigAnimalBurrow", 1)[1].split(
+            "class JobDriver_EnterAnimalBurrow", 1)[0]
+        self.assertIn("HasPotentialBurrow(pawn, Danger.None, familiarOnly: false)", dig)
 
 
 if __name__ == "__main__":

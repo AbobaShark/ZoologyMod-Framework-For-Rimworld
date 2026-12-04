@@ -792,7 +792,7 @@ namespace ZoologyMod
                     Building_AnimalBurrow burrow =
                         ThingOwnerUtility.GetAnyParent<Building_AnimalBurrow>(pup);
                     canNurse = burrow != null
-                        && (burrow.Contains(mom) || burrow.IsNursingAtEntrance(mom));
+                        && (burrow.Contains(mom) || burrow.CanNurseAtEntrance(mom, pup));
                 }
                 if (!canNurse)
                 {

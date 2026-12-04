@@ -443,6 +443,9 @@ namespace ZoologyMod
             && mother.jobs?.curDriver is JobDriver_FeedNurseryYoung feeding
             && feeding.IsNursingAt(this);
 
+        internal bool CanNurseAtEntrance(Pawn mother, Pawn infant) =>
+            OwnInfant(infant) && Contains(infant) && IsNursingAtEntrance(mother);
+
         internal bool FeedYoung(Pawn mother, int elapsedTicks)
         {
             if (!IsNursingAtEntrance(mother)
@@ -944,7 +947,7 @@ namespace ZoologyMod
 
                 float after = infant.needs?.food?.CurLevelPercentage ?? 1f;
                 if (!motherPresent || after < Settings.hungerExitThreshold && after <= before
-                    && !(IsNursingAtEntrance(mom) && AnimalLactationUtility.CanMotherFeed(mom)))
+                    && !(CanNurseAtEntrance(mom, infant) && AnimalLactationUtility.CanMotherFeed(mom)))
                 {
                     if (Drop(infant))
                         AnimalDefense.StartGroundEscape(infant, null, true);
