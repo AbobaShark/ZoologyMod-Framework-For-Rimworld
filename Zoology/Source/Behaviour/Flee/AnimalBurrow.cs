@@ -430,11 +430,11 @@ namespace ZoologyMod
                 || !ModConstants.FamilyDenAllowed(mother)
                 || !AnimalLactationUtility.CanMotherFeed(mother))
                 return false;
+            bool canHydrate = DubsBadHygieneCompatibility.CanSupplyWater(mother);
             for (int i = 0; i < innerContainer.Count; i++)
                 if (innerContainer[i] is Pawn infant && OwnInfant(infant)
                     && (infant.needs?.food?.CurLevelPercentage < 0.55f
-                        || DubsBadHygieneCompatibility.CanSupplyWater(mother)
-                            && DubsBadHygieneCompatibility.IsThirsty(infant)))
+                        || canHydrate && DubsBadHygieneCompatibility.IsThirsty(infant)))
                     return true;
             return false;
         }
@@ -921,7 +921,8 @@ namespace ZoologyMod
                 float before = infant.needs?.food?.CurLevelPercentage ?? 1f;
                 bool motherPresent = mom != null && !mom.Dead && !mom.Destroyed
                     && mom.MapHeld == Map;
-                if (motherPresent && (before < 0.7f || DubsBadHygieneCompatibility.IsThirsty(infant))
+                if (motherPresent && (before < 0.7f || DubsBadHygieneCompatibility.IsThirsty(infant)
+                        && DubsBadHygieneCompatibility.CanSupplyWater(mom))
                     && AnimalLactationUtility.CanMotherFeed(mom)
                     && (Contains(mom) || mom.Spawned && IsFamilyDenFor(mom)
                         && mom.Position.InHorDistOf(Position, 4f)))

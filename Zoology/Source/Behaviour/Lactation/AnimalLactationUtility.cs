@@ -813,12 +813,15 @@ namespace ZoologyMod
 
                 if (!MotherHasSufficientNutrition(mom)) return false;
 
+                bool dbh = DubsBadHygieneCompatibility.Active;
                 float nutritionWanted = Math.Max(0f, pup.needs.food.NutritionWanted);
+                if (!dbh && nutritionWanted <= 0f) return false;
                 float perTick = pup.needs.food.MaxLevel / (float)FullFeedSessionTicks;
                 float providedRequested = perTick * Math.Max(1, deltaTicks);
                 float momDeduct = Math.Min(Math.Max(0f, mom.needs.food.CurLevel),
                     Math.Min(nutritionWanted, providedRequested));
 
+                if (!dbh && momDeduct <= 0f) return false;
                 if (momDeduct > 0f)
                 {
                     mom.needs.food.CurLevel = Math.Max(0f, mom.needs.food.CurLevel - momDeduct);
@@ -826,11 +829,12 @@ namespace ZoologyMod
                         pup.needs.food.CurLevel + momDeduct);
                 }
 
-                float water = DubsBadHygieneCompatibility.NurseWater(
-                    mom, pup, momDeduct, deltaTicks, FullFeedSessionTicks);
+                float water = dbh
+                    ? DubsBadHygieneCompatibility.NurseWater(mom, pup, momDeduct) : 0f;
+                // End a water-only session when the mother cannot provide
+                // any more, so she is free to seek a drink herself.
                 if (momDeduct <= 0f && water <= 0f)
-                    return pup.needs.food.CurLevelPercentage >= 0.99f
-                        && !DubsBadHygieneCompatibility.IsThirsty(pup);
+                    return dbh && pup.needs.food.CurLevelPercentage >= 0.99f;
 
                 try
                 {
@@ -839,7 +843,8 @@ namespace ZoologyMod
                 catch { }
 
                 if (pup.needs.food.CurLevel >= pup.needs.food.MaxLevel * 0.99f
-                    && !DubsBadHygieneCompatibility.IsThirsty(pup))
+                    && (!dbh || !DubsBadHygieneCompatibility.IsThirsty(pup)
+                        || !DubsBadHygieneCompatibility.CanSupplyWater(mom)))
                     return true;
 
                 return false;

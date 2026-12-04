@@ -100,7 +100,14 @@ namespace ZoologyMod
         internal static float AvailableWater(Need need) =>
             need == null ? 0f : Math.Max(0f, need.CurLevel - ThirstThreshold);
 
-        internal static bool CanSupplyWater(Pawn adult) => AvailableWater(Thirst(adult)) > 0f;
+        internal static bool CanSupplyWater(Pawn adult)
+        {
+            if (!Active || adult?.RaceProps?.Animal != true || adult.Dead
+                || adult.needs == null) return false;
+            Need need = Thirst(adult);
+            // An exempt parent has no water balance in DBH.
+            return need == null || AvailableWater(need) > 0f;
+        }
 
         private static float Drink(Need need, float amount)
         {
@@ -115,37 +122,26 @@ namespace ZoologyMod
         // Leave the provider at least DBH's thirsty threshold so it can seek water.
         internal static float TransferWater(Need adult, Need young, float requested)
         {
-            if (adult == null || young == null || ReferenceEquals(adult, young))
-                return 0f;
+            if (young == null || ReferenceEquals(adult, young)) return 0f;
+            // DBH does not track the water expenditure of an exempt parent.
+            if (adult == null) return Drink(young, requested);
             float received = Drink(young, Math.Min(AvailableWater(adult), requested));
             if (received > 0f)
                 adult.CurLevel = Math.Max(0f, adult.CurLevel - received);
             return received;
         }
 
-        internal static float NurseWater(Pawn mother, Pawn child, float nutrition,
-            int deltaTicks, int sessionTicks)
+        internal static float NurseWater(Pawn mother, Pawn child, float nutrition)
         {
             Need young = Thirst(child);
-            if (young == null || nutrition <= 0f && young.CurLevel >= ThirstThreshold)
-                return 0f;
-            Need adult = Thirst(mother);
-            // An exempt parent has no water ledger; actual food still supplies
-            // the same hydration as DBH's ordinary ingestion.
-            if (adult == null)
-                return Drink(young, nutrition * FoodHydration);
-            // A milk session can satisfy water demand independently of hunger.
-            // Normalize delivery over the existing full nursing-session duration.
-            float requested = Math.Max(nutrition * FoodHydration,
-                Math.Min(1f, young.MaxLevel) * Math.Max(1, deltaTicks) / Math.Max(1, sessionTicks));
-            return TransferWater(adult, young, requested);
-        }
-
-        internal static void HydrateFoodFromExemptParent(Pawn adult, Pawn child, float nutrition)
-        {
-            if (nutrition <= 0f || !Active || Thirst(adult) != null) return;
-            Need young = Thirst(child);
-            if (young != null) Drink(young, nutrition * FoodHydration);
+            if (young == null) return 0f;
+            // Ordinary milk nutrition carries DBH's normal food hydration.
+            // An actual thirst-triggered nursing visit supplies a drink,
+            // not just enough water to cross the job's start threshold.
+            float requested = IsThirsty(young) ? Deficit(young)
+                : Math.Max(0f, nutrition * FoodHydration);
+            if (requested <= 0f) return 0f;
+            return TransferWater(Thirst(mother), young, requested);
         }
 
         private static void CheckQuality(Pawn pawn, object quality)

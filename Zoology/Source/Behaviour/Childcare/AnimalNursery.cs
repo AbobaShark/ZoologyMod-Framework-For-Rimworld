@@ -312,7 +312,6 @@ namespace ZoologyMod
                 float allocated = Math.Min(wanted, remainingTransfer * wanted / remainingWanted);
                 chick.needs.food.CurLevel += allocated;
                 adultFood.CurLevel -= allocated;
-                DubsBadHygieneCompatibility.HydrateFoodFromExemptParent(adult, chick, allocated);
                 remainingTransfer -= allocated;
                 remainingWanted -= wanted;
                 if (remainingTransfer <= 0f) break;
@@ -321,15 +320,17 @@ namespace ZoologyMod
 
         private void FeedYoungWater(Pawn adult)
         {
+            if (!DubsBadHygieneCompatibility.Active) return;
             Need provider = DubsBadHygieneCompatibility.Thirst(adult);
-            float available = DubsBadHygieneCompatibility.AvailableWater(provider);
-            if (available <= 0f) return;
+            if (provider != null && DubsBadHygieneCompatibility.AvailableWater(provider) <= 0f)
+                return;
 
             float required = 0f;
             for (int i = 0; i < young.Count; i++)
                 if (young[i] is Pawn chick && !chick.Dead)
                     required += DubsBadHygieneCompatibility.Deficit(DubsBadHygieneCompatibility.Thirst(chick));
-            float remaining = Math.Min(required, available);
+            float remaining = provider == null ? required
+                : Math.Min(required, DubsBadHygieneCompatibility.AvailableWater(provider));
             for (int i = 0; i < young.Count && remaining > 0f && required > 0f; i++)
             {
                 if (young[i] is not Pawn chick || chick.Dead) continue;

@@ -91,11 +91,6 @@ namespace ZoologyMod
             {
                 Pawn p = pawns[i];
                 if (p == null || p.Dead || p.Destroyed || !p.Spawned) continue;
-                if (!p.IsMammal()) continue;
-                if (!AnimalLactationUtility.IsAnimalBabyLifeStage(p.ageTracker?.CurLifeStage)) continue;
-                if (p.InMentalState) continue;
-
-                var foodNeed = p.needs?.food;
                 if (!AnimalLactationUtility.ChildWantsSuckle(p)) continue;
 
                 candidates.Add(p);
@@ -130,15 +125,8 @@ namespace ZoologyMod
 
                 if (!AnimalLactationUtility.IsCrossBreedCompatible(mom, p)) continue;
 
-                if (!p.IsMammal()) continue;
-
-                var curStage = p.ageTracker?.CurLifeStage;
-                if (!AnimalLactationUtility.IsAnimalBabyLifeStage(curStage)) continue;
-
-                if (p.InMentalState) continue;
-
-                var foodNeed = p.needs?.food;
                 if (!AnimalLactationUtility.ChildWantsSuckle(p)) continue;
+                var foodNeed = p.needs.food;
 
                 float foodPerc = Mathf.Min(foodNeed.CurLevelPercentage,
                     DubsBadHygieneCompatibility.Urgency(p));
