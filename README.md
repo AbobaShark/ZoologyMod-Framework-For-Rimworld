@@ -45,6 +45,7 @@ Zoology overhauls animals in **RimWorld 1.6 and 1.7**, using zoological data to 
 
 - The **animal barn** (RimWorld 1.7) houses animals and stores feed, with a configurable total BodySize capacity (default **32.5**) and species, sex, age, lactation, and dependent-young filters.
 - Barn and pen handling, nutrition allocation, nursing-mother balancing, breeding, egg production, and auto-slaughter for stored animals.
+- Optional Dubs Bad Hygiene animal thirst integration: barns consume actual bottled water and water from directly adjacent DBH troughs (including plumbed troughs), and dependent young receive water from their parents during nursing and nest feeding.
 - Pet recreation, bonding, animal training and direct-control interoperability.
 - NPC animal companions in compatible human pawn groups, plus protections for small noncombatant pets.
 - Optional animal bionics, species-specific physiological extensions, and compatibility fixes.

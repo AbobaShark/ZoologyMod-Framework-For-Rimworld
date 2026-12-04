@@ -38,6 +38,7 @@ namespace ZoologyMod
         private void InvalidateFoodRestockPriority()
         {
             foodPrioritySampleTick = -1;
+            waterSampleTick = -1;
             edibleFoodCacheTick = -1;
             edibleFoodCache.Clear();
         }

@@ -32,8 +32,6 @@ namespace ZoologyMod
 
         private static Api Resolve()
         {
-            if (!ModsConfig.IsActive("Dubwise.DubsBadHygiene"))
-                return null;
             NeedDef def = DefDatabase<NeedDef>.GetNamedSilentFail("DBHThirst");
             Type needType = def?.needClass;
             if (needType?.FullName != "DubsBadHygiene.Need_Thirst")
@@ -85,11 +83,10 @@ namespace ZoologyMod
             Active && pawn?.RaceProps?.Animal == true && !pawn.Dead
                 ? pawn.needs?.TryGetNeed(api.ThirstDef) : null;
 
-        internal static bool IsThirsty(Pawn pawn)
-        {
-            Need need = Thirst(pawn);
-            return need != null && need.CurLevel < ThirstThreshold;
-        }
+        internal static bool IsThirsty(Pawn pawn) => IsThirsty(Thirst(pawn));
+
+        internal static bool IsThirsty(Need need) =>
+            need != null && need.CurLevel < ThirstThreshold;
 
         internal static float Urgency(Pawn pawn)
         {
