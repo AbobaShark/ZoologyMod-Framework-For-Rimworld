@@ -268,12 +268,15 @@ namespace ZoologyMod
         public bool NeedsFeeding(Pawn adult)
         {
             if (!OwnedBy(adult) || !Spawned || adult.Dead || adult.Downed
-                || young.Count == 0 || adult.needs?.food == null
-                || adult.needs.food.CurLevelPercentage < 0.55f)
+                || young.Count == 0 || adult.needs?.food == null)
                 return false;
+            bool canFeed = adult.needs.food.CurLevelPercentage >= 0.55f;
+            bool canHydrate = DubsBadHygieneCompatibility.CanSupplyWater(adult);
+            if (!canFeed && !canHydrate) return false;
             for (int i = 0; i < young.Count; i++)
                 if (young[i] is Pawn child && !child.Dead
-                    && child.needs?.food?.CurLevelPercentage < 0.55f)
+                    && (canFeed && child.needs?.food?.CurLevelPercentage < 0.55f
+                        || canHydrate && DubsBadHygieneCompatibility.IsThirsty(child)))
                     return true;
             return false;
         }
@@ -285,17 +288,26 @@ namespace ZoologyMod
                 || !NeedsFeeding(adult))
                 return;
 
-            // Altricial chicks are not lactating mammals. They receive only
-            // Need_Food nutrition, and the exact amount leaves the parent.
+            FeedYoungWater(adult);
             Need_Food adultFood = adult.needs.food;
+            if (adultFood.CurLevelPercentage < 0.55f) return;
             float available = Math.Max(0f, adultFood.CurLevel - adultFood.MaxLevel * 0.35f);
             if (available <= 0f) return;
 
+            bool independentNeeds = DubsBadHygieneCompatibility.Active;
+            bool hungryYoung = !independentNeeds;
             float required = 0f;
             for (int i = 0; i < young.Count; i++)
-                if (young[i] is Pawn chick && !chick.Dead && chick.needs?.food != null)
-                    required += Math.Max(0f, chick.needs.food.NutritionWanted);
+            {
+                if (young[i] is not Pawn chick || chick.Dead || chick.needs?.food == null)
+                    continue;
+                if (independentNeeds && chick.needs.food.CurLevelPercentage < 0.55f)
+                    hungryYoung = true;
+                required += NestNutritionDemand(chick, independentNeeds);
+            }
 
+            // A visit requested exclusively for water does not feed the brood.
+            if (!hungryYoung) return;
             float transfer = Math.Min(available, required);
             if (transfer <= 0f) return;
             float remainingWanted = required;
@@ -304,7 +316,7 @@ namespace ZoologyMod
             {
                 if (!(young[i] is Pawn chick) || chick.Dead || chick.needs?.food == null)
                     continue;
-                float wanted = Math.Max(0f, chick.needs.food.NutritionWanted);
+                float wanted = NestNutritionDemand(chick, independentNeeds);
                 if (wanted <= 0f) continue;
                 float allocated = Math.Min(wanted, remainingTransfer * wanted / remainingWanted);
                 chick.needs.food.CurLevel += allocated;
@@ -312,6 +324,36 @@ namespace ZoologyMod
                 remainingTransfer -= allocated;
                 remainingWanted -= wanted;
                 if (remainingTransfer <= 0f) break;
+            }
+        }
+
+        private static float NestNutritionDemand(Pawn chick, bool independentNeeds) =>
+            independentNeeds && !DubsBadHygieneCompatibility.ShouldFeedNutrition(chick, 0.55f)
+                ? 0f : Math.Max(0f, chick.needs.food.NutritionWanted);
+
+        private void FeedYoungWater(Pawn adult)
+        {
+            if (!DubsBadHygieneCompatibility.Active) return;
+            Need provider = DubsBadHygieneCompatibility.Thirst(adult);
+            if (provider != null && DubsBadHygieneCompatibility.AvailableWater(provider) <= 0f)
+                return;
+
+            float required = 0f;
+            for (int i = 0; i < young.Count; i++)
+                if (young[i] is Pawn chick && !chick.Dead)
+                    required += DubsBadHygieneCompatibility.Deficit(DubsBadHygieneCompatibility.Thirst(chick));
+            float remaining = provider == null ? required
+                : Math.Min(required, DubsBadHygieneCompatibility.AvailableWater(provider));
+            for (int i = 0; i < young.Count && remaining > 0f && required > 0f; i++)
+            {
+                if (young[i] is not Pawn chick || chick.Dead) continue;
+                Need need = DubsBadHygieneCompatibility.Thirst(chick);
+                float wanted = DubsBadHygieneCompatibility.Deficit(need);
+                if (wanted <= 0f) continue;
+                float received = DubsBadHygieneCompatibility.TransferWater(provider, need,
+                    remaining * wanted / required);
+                remaining -= received;
+                required -= wanted;
             }
         }
 

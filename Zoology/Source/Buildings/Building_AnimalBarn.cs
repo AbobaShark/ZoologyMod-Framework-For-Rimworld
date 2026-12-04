@@ -198,8 +198,7 @@ namespace ZoologyMod
             }
         }
 
-        // Animals are kept in the same ThingOwner but do not occupy food
-        // storage. Every other stored item occupies one stack slot.
+        // Animals and drinking water do not occupy food storage.
         public int StoredFoodStacks
         {
             get
@@ -207,7 +206,8 @@ namespace ZoologyMod
                 int stacks = 0;
                 for (int i = 0; i < contents.Count; i++)
                 {
-                    if (!(contents[i] is Pawn) && !contents[i].Destroyed)
+                    if (!(contents[i] is Pawn) && !contents[i].Destroyed
+                        && !DubsBadHygieneCompatibility.IsWaterBottle(contents[i]))
                     {
                         stacks++;
                     }
@@ -357,7 +357,8 @@ namespace ZoologyMod
                 for (int i = 0; i < contents.Count; i++)
                 {
                     Thing item = contents[i];
-                    if (item is Pawn || item.Destroyed)
+                    if (item is Pawn || item.Destroyed
+                        || DubsBadHygieneCompatibility.IsWaterBottle(item))
                     {
                         continue;
                     }
@@ -394,6 +395,9 @@ namespace ZoologyMod
 
         public int FoodStacksToAccept(Thing food)
         {
+            if (DubsBadHygieneCompatibility.IsWaterBottle(food))
+                return WaterCountToAccept(food);
+
             if (!Enabled || !Spawned || !FoodPermitted(food))
             {
                 return 0;
@@ -404,7 +408,8 @@ namespace ZoologyMod
             for (int i = 0; i < contents.Count; i++)
             {
                 Thing held = contents[i];
-                if (held is Pawn || held.Destroyed)
+                if (held is Pawn || held.Destroyed
+                    || DubsBadHygieneCompatibility.IsWaterBottle(held))
                 {
                     continue;
                 }
@@ -822,6 +827,7 @@ namespace ZoologyMod
             if (this.IsHashIntervalTick(FeedingIntervalTicks))
             {
                 TickFeeding();
+                TickWater();
             }
 
             if (this.IsHashIntervalTick(ServiceCheckIntervalTicks))
@@ -1197,7 +1203,8 @@ namespace ZoologyMod
             return text + "Zoology_BarnPopulation".Translate(AnimalCount)
                 + "\n" + "Zoology_BarnBodySize".Translate(
                     OccupiedAnimalBodySize.ToString("0.##"), MaximumAnimalBodySize.ToString("0.##"))
-                + "\n" + "Zoology_BarnFoodStacks".Translate(StoredFoodStacks, MaximumFoodStacks);
+                + "\n" + "Zoology_BarnFoodStacks".Translate(StoredFoodStacks, MaximumFoodStacks)
+                + WaterInspectString();
         }
 
         public override IEnumerable<Gizmo> GetGizmos()
@@ -1290,7 +1297,8 @@ namespace ZoologyMod
                     Thing item = things[i];
                     if (item != null && item.Spawned
                         && item.def.category == ThingCategory.Item && item.def.EverHaulable
-                        && item.def.IsNutritionGivingIngestible && item.IngestibleNow
+                        && (item.def.IsNutritionGivingIngestible
+                            || DubsBadHygieneCompatibility.IsWaterBottle(item)) && item.IngestibleNow
                         && CanAcceptFood(item))
                     {
                         Thing selected = item;

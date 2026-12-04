@@ -339,7 +339,7 @@ namespace ZoologyMod
         public override float GetPriority(Pawn pawn, TargetInfo t)
         {
             return t.Thing is Building_AnimalBarn barn
-                ? barn.FoodRestockPriority : -1f;
+                ? Math.Max(barn.FoodRestockPriority, barn.WaterRestockPriority) : -1f;
         }
 
         public override bool ShouldSkip(Pawn pawn, bool forced = false)
@@ -352,7 +352,7 @@ namespace ZoologyMod
             List<Thing> things = pawn.Map.listerThings.ThingsOfDef(Building_AnimalBarn.BarnDef);
             for (int i = 0; i < things.Count; i++)
             {
-                if (things[i] is Building_AnimalBarn barn && barn.NeedsFeed)
+                if (things[i] is Building_AnimalBarn barn && (barn.NeedsFeed || barn.NeedsWater))
                 {
                     yield return barn;
                 }
@@ -361,11 +361,32 @@ namespace ZoologyMod
 
         private static Thing FindFood(Pawn worker, Building_AnimalBarn barn)
         {
-            if (worker?.Map == null || barn?.Map != worker.Map || !barn.NeedsFeed
+            if (worker?.Map == null || barn?.Map != worker.Map
+                || (!barn.NeedsFeed && !barn.NeedsWater)
                 || !worker.CanReserveAndReach(barn, PathEndMode.Touch, Danger.Some))
             {
                 return null;
             }
+
+            if (barn.NeedsWater)
+            {
+                List<Thing> water = worker.Map.listerThings.ThingsOfDef(
+                    DubsBadHygieneCompatibility.WaterBottleDef);
+                Thing closestWater = null;
+                int waterDistance = int.MaxValue;
+                for (int i = 0; i < water.Count; i++)
+                {
+                    Thing item = water[i];
+                    int dist = (worker.Position - item.Position).LengthHorizontalSquared;
+                    if (dist >= waterDistance || !barn.CanAcceptFood(item) || item.IsForbidden(worker)
+                        || !worker.CanReserveAndReach(item, PathEndMode.ClosestTouch, Danger.Some))
+                        continue;
+                    closestWater = item;
+                    waterDistance = dist;
+                }
+                if (closestWater != null) return closestWater;
+            }
+            if (!barn.NeedsFeed) return null;
 
             List<Thing> foods = worker.Map.listerThings.ThingsInGroup(ThingRequestGroup.FoodSource);
             Thing closest = null;
@@ -376,7 +397,8 @@ namespace ZoologyMod
             for (int i = 0; i < foods.Count; i++)
             {
                 Thing item = foods[i];
-                if (!barn.CanAcceptFood(item) || item.IsForbidden(worker)
+                if (DubsBadHygieneCompatibility.IsWaterBottle(item)
+                    || !barn.CanAcceptFood(item) || item.IsForbidden(worker)
                     || !worker.CanReserveAndReach(item, PathEndMode.ClosestTouch, Danger.Some))
                 {
                     continue;

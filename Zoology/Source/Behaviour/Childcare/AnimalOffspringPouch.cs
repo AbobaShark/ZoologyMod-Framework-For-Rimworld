@@ -212,7 +212,10 @@ namespace ZoologyMod
                 // nursing. Only the access condition differs.
                 if (steps > 1 || tick % 250 == (baby.thingIDNumber % 250))
                     AnimalLactationUtility.SuckleFromLactatingPawn(
-                        baby, mother, steps > 1 ? steps : 250);
+                        baby, mother, steps > 1 ? steps : 250,
+                        !DubsBadHygieneCompatibility.IsThirsty(baby)
+                            || DubsBadHygieneCompatibility.ShouldFeedNutrition(
+                                baby, AnimalLactationUtility.feedingThreshold));
             }
         }
 
