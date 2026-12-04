@@ -437,13 +437,30 @@ namespace ZoologyMod
             return false;
         }
 
-        public void FeedYoung(Pawn mother)
+        internal bool IsNursingAtEntrance(Pawn mother) =>
+            Spawned && mother?.Spawned == true && mother == familyMother
+            && mother.Map == Map && mother.Position.AdjacentTo8WayOrInside(this)
+            && mother.jobs?.curDriver is JobDriver_FeedNurseryYoung feeding
+            && feeding.IsNursingAt(this);
+
+        internal bool FeedYoung(Pawn mother, int elapsedTicks)
         {
-            if (!NeedsFeeding(mother) || !mother.Position.InHorDistOf(Position, 4f))
-                return;
+            if (!IsNursingAtEntrance(mother)
+                || !ModConstants.FamilyDenAllowed(mother)
+                || !AnimalLactationUtility.CanMotherFeed(mother))
+                return false;
+
+            bool continueFeeding = false;
             for (int i = 0; i < innerContainer.Count; i++)
-                if (innerContainer[i] is Pawn infant && OwnInfant(infant))
-                    AnimalLactationUtility.SuckleFromLactatingPawn(infant, mother, 2500);
+                if (innerContainer[i] is Pawn infant && OwnInfant(infant)
+                    && infant.needs?.food is Need_Food food && food.CurLevelPercentage < 0.99f)
+                {
+                    float before = food.CurLevel;
+                    AnimalLactationUtility.SuckleFromLactatingPawn(infant, mother, elapsedTicks);
+                    if (food.CurLevel > before && food.CurLevelPercentage < 0.99f)
+                        continueFeeding = true;
+                }
+            return continueFeeding && AnimalLactationUtility.CanMotherFeed(mother);
         }
 
         private static bool Threatens(Pawn hunter, Pawn prey) =>
@@ -919,13 +936,15 @@ namespace ZoologyMod
                 float before = infant.needs?.food?.CurLevelPercentage ?? 1f;
                 bool motherPresent = mom != null && !mom.Dead && !mom.Destroyed
                     && mom.MapHeld == Map;
-                if (motherPresent && before < 0.7f && AnimalLactationUtility.CanMotherFeed(mom)
-                    && (Contains(mom) || mom.Spawned && IsFamilyDenFor(mom)
-                        && mom.Position.InHorDistOf(Position, 4f)))
+                // A held infant may suckle a mother sharing the refuge.
+                // A mother outside feeds only through her active nursing job.
+                if (motherPresent && !mom.Spawned && Contains(mom)
+                    && before < 0.7f && AnimalLactationUtility.CanMotherFeed(mom))
                     AnimalLactationUtility.SuckleFromLactatingPawn(infant, mom, 250);
 
                 float after = infant.needs?.food?.CurLevelPercentage ?? 1f;
-                if (!motherPresent || after < Settings.hungerExitThreshold && after <= before)
+                if (!motherPresent || after < Settings.hungerExitThreshold && after <= before
+                    && !(IsNursingAtEntrance(mom) && AnimalLactationUtility.CanMotherFeed(mom)))
                 {
                     if (Drop(infant))
                         AnimalDefense.StartGroundEscape(infant, null, true);

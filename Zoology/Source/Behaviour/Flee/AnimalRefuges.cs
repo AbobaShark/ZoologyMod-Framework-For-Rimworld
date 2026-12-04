@@ -145,7 +145,8 @@ namespace ZoologyMod
         // Only shelter-planning and excavation completion use the full
         // burrow index. Familiar sites take priority over new excavation.
         internal Building_AnimalBurrow FindReusableBurrow(Pawn pawn,
-            CompAnimalStrategyState state, bool familyOnly, Danger danger)
+            CompAnimalStrategyState state, bool familyOnly, Danger danger,
+            bool budgetUnfamiliar = false)
         {
             PathEndMode end = familyOnly ? PathEndMode.Touch : PathEndMode.OnCell;
             bool Eligible(Building_AnimalBurrow den) =>
@@ -166,6 +167,8 @@ namespace ZoologyMod
                     if (known != preferred && Eligible(known) && Reachable(known))
                         return known;
                 }
+
+            if (Burrows.Count == 0 || (budgetUnfamiliar && !TryPlan())) return null;
 
             Building_AnimalBurrow best = null;
             float bestDistance = float.MaxValue;
@@ -756,115 +759,120 @@ namespace ZoologyMod
             }
         }
 
+        private static bool CanPlanShelter(Pawn pawn) =>
+            pawn.Spawned && !pawn.Downed && !pawn.InMentalState
+            && pawn.mindState?.meleeThreat == null && pawn.mindState?.enemyTarget == null
+            && !ZoologyFleeSafetyUtility.IsPawnUnderMeleeAttack(pawn)
+            && AnimalDefense.CanUseShelter(pawn)
+            && Patch_AnimalFleeFromPredators.RefugeThreats(pawn, null).Count == 0;
+
         protected override Job TryGiveJob(Pawn pawn)
         {
-            if (!ModConstants.AdvancedThreatAvoidance) return null;
-            bool burrower = ModConstants.OrdinaryBurrowAllowed(pawn)
-                && DefModExtensionCache<ModExtension_Burrower>.Has(pawn);
-            bool climber = DefModExtensionCache<ModExtension_TreeClimber>.Has(pawn);
-            bool hasFamilyDen = ModConstants.FamilyDenAllowed(pawn)
-                && pawn.TryGetComp<CompAnimalStrategyState>()?.familyBurrow?.IsFamilyDenFor(pawn) == true;
-            bool denSpecies = ModConstants.FamilyDenAllowed(pawn)
-                && AnimalOffspringShelter.For(pawn.def) == OffspringShelterMode.DEN;
-            if ((!burrower && !climber && !hasFamilyDen && !denSpecies)
-                || !pawn.Spawned || pawn.Downed)
+            if (!ModConstants.AdvancedThreatAvoidance || !ModConstants.OrdinaryBurrowAllowed(pawn))
                 return null;
-            bool wantsSleep = pawn.needs?.rest?.CurLevelPercentage < 0.3f;
-            if (!wantsSleep && !burrower) return null;
-            var state = pawn.TryGetComp<CompAnimalStrategyState>();
-            if (state == null || (wantsSleep ? state.nextRestPlan : state.nextDigPlan) > GenTicks.TicksGame) return null;
-            if (!AnimalDefense.CanUseShelter(pawn)
-                || pawn.InMentalState
-                || pawn.needs?.food?.CurLevelPercentage < 0.4f || ZoologyFleeSafetyUtility.IsPawnUnderMeleeAttack(pawn)
-                || pawn.mindState?.meleeThreat != null || pawn.mindState?.enemyTarget != null) return null;
-            var index = pawn.Map.GetComponent<AnimalRefugeMapComponent>();
-            if (!index.TryPlan()) return null;
-            // Rest/dig bookkeeping must never postpone an urgent defensive climb.
-            if (wantsSleep) state.nextRestPlan = GenTicks.TicksGame + 180;
-            else state.nextDigPlan = GenTicks.TicksGame + 2500;
-            var threats = Patch_AnimalFleeFromPredators.RefugeThreats(pawn, null);
-            if (threats.Count != 0) return null;
-            if (wantsSleep)
-            {
-                // Test the remembered nursery first, before scanning any
-                // alternative bed. Still require a safe, reachable path.
-                Building_AnimalBurrow preferred = state.familyBurrow;
-                if (preferred?.Spawned == true && preferred.Map == pawn.Map
-                    && preferred.IsFamilyDenFor(pawn) && preferred.Accepts(pawn)
-                    && !preferred.IsForbidden(pawn)
-                    && pawn.CanReserveAndReach(preferred, PathEndMode.OnCell,
-                        Danger.None, int.MaxValue, 0))
-                    return JobMaker.MakeJob(
-                        DefDatabase<JobDef>.GetNamed("Zoology_EnterBurrow"), preferred);
+            ModExtension_Burrower digging = DefModExtensionCache<ModExtension_Burrower>.Get(pawn.def);
+            if (digging == null || pawn.BodySize > digging.maxBodySize
+                || pawn.needs?.rest?.CurLevelPercentage < 0.3f
+                || pawn.needs?.food?.CurLevelPercentage < 0.4f)
+                return null;
 
-                Thing first = null, second = null, third = null;
-                float fd = float.MaxValue, sd = float.MaxValue, td = float.MaxValue;
-                foreach (Thing bed in index.Nearby(pawn.Position, 16))
-                {
-                    if (bed.IsForbidden(pawn)) continue;
-                    if (bed is Building_AnimalBurrow b)
-                    {
-                        if ((!burrower && !denSpecies) || !b.Accepts(pawn))
-                            continue;
-                    }
-                    else if (bed is Plant tree)
-                    {
-                        if (!climber || !AnimalDefense.UsableTree(pawn, tree)
-                            || AnimalDefense.PredatorInTree(pawn, tree) != null
-                            || !index.TreeHasRoom(tree, pawn))
-                            continue;
-                    }
-                    else continue;
-                    float d = (bed.Position - pawn.Position).LengthHorizontalSquared;
-                    if (d < fd)
-                    {
-                        third = second; td = sd;
-                        second = first; sd = fd;
-                        first = bed; fd = d;
-                    }
-                    else if (d < sd)
-                    {
-                        third = second; td = sd;
-                        second = bed; sd = d;
-                    }
-                    else if (d < td)
-                    {
-                        third = bed; td = d;
-                    }
-                }
-                for (int i = 0; i < 3; i++)
-                {
-                    Thing bed = i == 0 ? first : i == 1 ? second : third;
-                    if (bed == null || !pawn.CanReserveAndReach(
-                        bed, PathEndMode.OnCell, Danger.None, int.MaxValue, 0))
-                        continue;
-                    if (bed is Plant tree && !index.TryClaimTree(tree, pawn, out _))
-                        continue;
-                    if (bed is Building_AnimalBurrow known) state.Remember(known);
-                    return JobMaker.MakeJob(DefDatabase<JobDef>.GetNamed(
-                        bed is Building_AnimalBurrow
-                            ? "Zoology_EnterBurrow" : "Zoology_SleepInTree"), bed);
-                }
-            }
-            if (!burrower || pawn.BodySize >
-                DefModExtensionCache<ModExtension_Burrower>.Get(pawn.def).maxBodySize)
+            var state = pawn.TryGetComp<CompAnimalStrategyState>();
+            if (state == null || state.nextDigPlan > GenTicks.TicksGame || !pawn.Spawned)
                 return null;
-            Building_AnimalBurrow reusable = index.FindReusableBurrow(
-                pawn, state, false, Danger.None);
+            var index = pawn.Map.GetComponent<AnimalRefugeMapComponent>();
+            if (index == null || !index.TryPlan()) return null;
+            state.nextDigPlan = GenTicks.TicksGame + 2500;
+            if (!CanPlanShelter(pawn)) return null;
+
+            Building_AnimalBurrow reusable = index.FindReusableBurrow(pawn, state, false, Danger.None);
             if (reusable != null)
             {
                 state.Remember(reusable);
-                return wantsSleep ? JobMaker.MakeJob(
-                    DefDatabase<JobDef>.GetNamed("Zoology_EnterBurrow"), reusable) : null;
-            }
-            if (!ModConstants.OrdinaryBurrowAllowed(pawn)
-                || index.HasPotentialBurrow(pawn, Danger.None, familiarOnly: wantsSleep))
                 return null;
+            }
+            if (index.HasPotentialBurrow(pawn, Danger.None, familiarOnly: false)) return null;
+            ThingDef shelter = Building_AnimalBurrow.SelectDefFor(pawn);
             foreach (IntVec3 c in GenRadial.RadialCellsAround(pawn.Position, 8f, true))
-                if (Diggable(pawn, c) && pawn.CanReserveAndReach(c, PathEndMode.OnCell, Danger.None))
+                if (Diggable(pawn, c, shelter)
+                    && pawn.CanReserveAndReach(c, PathEndMode.OnCell, Danger.None))
                     return DigJob(c, AnimalShelterDigPurpose.Burrow);
             return null;
         }
+
+        // Called only for a ground-sleep job already selected by vanilla.
+        internal static Job FindSleepRefuge(Pawn pawn)
+        {
+            if (pawn?.RaceProps?.Animal != true || !pawn.Spawned || pawn.Downed
+                || pawn.needs?.rest == null) return null;
+            var state = pawn.TryGetComp<CompAnimalStrategyState>();
+            if (state == null) return null;
+
+            bool burrower = ModConstants.OrdinaryBurrowAllowed(pawn)
+                && DefModExtensionCache<ModExtension_Burrower>.Has(pawn);
+            bool family = ModConstants.FamilyDenAllowed(pawn)
+                && (AnimalOffspringShelter.For(pawn.def) == OffspringShelterMode.DEN
+                    || state.familyBurrow?.IsFamilyDenFor(pawn) == true);
+            bool climber = DefModExtensionCache<ModExtension_TreeClimber>.Has(pawn);
+            if (!burrower && !family && !climber) return null;
+            var index = pawn.Map.GetComponent<AnimalRefugeMapComponent>();
+            if (index == null) return null;
+            bool useBurrow = (burrower || family) && index.Burrows.Count != 0;
+            bool useTree = climber && index.Trees.Count != 0;
+            if ((!useBurrow && !useTree) || !CanPlanShelter(pawn)) return null;
+            if (useBurrow)
+            {
+                // Known shelters are checked before consuming the search
+                // budget for unfamiliar buildings on the map.
+                Building_AnimalBurrow den = index.FindReusableBurrow(
+                    pawn, state, false, Danger.None, budgetUnfamiliar: true);
+                if (den != null)
+                {
+                    state.Remember(den);
+                    return JobMaker.MakeJob(
+                        DefDatabase<JobDef>.GetNamed("Zoology_EnterBurrow"), den);
+                }
+            }
+
+            if (!useTree || !index.TryPlan()) return null;
+            // Keep the bounded path tests used for choosing a sleeping tree.
+            Plant first = null, second = null, third = null;
+            float fd = float.MaxValue, sd = float.MaxValue, td = float.MaxValue;
+            foreach (Thing candidate in index.Nearby(pawn.Position, 16))
+            {
+                if (candidate is not Plant tree || tree.IsForbidden(pawn)
+                    || !AnimalDefense.UsableTree(pawn, tree)
+                    || AnimalDefense.PredatorInTree(pawn, tree) != null
+                    || !index.TreeHasRoom(tree, pawn))
+                    continue;
+                float distance = (tree.Position - pawn.Position).LengthHorizontalSquared;
+                if (distance < fd)
+                {
+                    third = second; td = sd;
+                    second = first; sd = fd;
+                    first = tree; fd = distance;
+                }
+                else if (distance < sd)
+                {
+                    third = second; td = sd;
+                    second = tree; sd = distance;
+                }
+                else if (distance < td)
+                {
+                    third = tree; td = distance;
+                }
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                Plant tree = i == 0 ? first : i == 1 ? second : third;
+                if (tree != null && pawn.CanReserveAndReach(tree, PathEndMode.OnCell,
+                        Danger.None, int.MaxValue, 0)
+                    && index.TryClaimTree(tree, pawn, out _))
+                    return JobMaker.MakeJob(
+                        DefDatabase<JobDef>.GetNamed("Zoology_SleepInTree"), tree);
+            }
+            return null;
+        }
+
         internal static bool Diggable(Pawn pawn, IntVec3 c) =>
             Diggable(pawn, c, Building_AnimalBurrow.SelectDefFor(pawn));
 
@@ -883,6 +891,24 @@ namespace ZoologyMod
             return true;
         }
     }
+    [HarmonyPatch(typeof(JobGiver_GetRest), "TryGiveJob")]
+    internal static class Patch_AnimalGroundSleepRefuge
+    {
+        private static bool Prepare() => ModConstants.AdvancedThreatAvoidance;
+
+        [HarmonyPriority(Priority.Last)]
+        private static void Postfix(Pawn pawn, ref Job __result)
+        {
+            if (!ModConstants.AdvancedThreatAvoidance || pawn?.RaceProps?.Animal != true
+                || __result?.def != JobDefOf.LayDown || __result.targetA.HasThing)
+                return;
+            Job refuge = JobGiver_AnimalBurrow.FindSleepRefuge(pawn);
+            if (refuge == null) return;
+            JobMaker.ReturnToPool(__result);
+            __result = refuge;
+        }
+    }
+
     public class JobDriver_DigAnimalBurrow : JobDriver
     {
         public override bool TryMakePreToilReservations(bool errorOnFailed)

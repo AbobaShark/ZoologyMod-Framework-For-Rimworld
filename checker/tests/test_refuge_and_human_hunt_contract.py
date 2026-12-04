@@ -20,7 +20,7 @@ class RefugeAndHumanHuntContracts(unittest.TestCase):
         self.assertIn("float size = MatureBodyUnits(builder)", burrow)
         self.assertIn("ZoologySexAdultProfiles.GetForStage(pawn.def, i, pawn.gender)", burrow)
         refuges = read("Behaviour/Flee/AnimalRefuges.cs")
-        self.assertIn("familiarOnly: wantsSleep", refuges)
+        self.assertIn("HasPotentialBurrow(pawn, Danger.None, familiarOnly: false)", refuges)
         self.assertIn("CanReuseEventually(pawn, size)", refuges)
         self.assertIn("job.count == (int)AnimalShelterDigPurpose.FamilyDen", refuges)
 

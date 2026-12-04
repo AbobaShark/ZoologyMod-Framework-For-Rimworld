@@ -47,7 +47,7 @@ namespace ZoologyMod
         public Pawn environmentThreat;
         public bool chosenWater;
         public IntVec3 environmentTarget = IntVec3.Invalid;
-        public int environmentUntil, nextDefensePlan, nextRestPlan, nextDigPlan;
+        public int environmentUntil, nextDefensePlan, nextDigPlan;
         public Thing shelter;
         public Building_AnimalNursery nursery; // Legacy nests and pre-refactor dens only.
         public Building_AnimalBurrow familyBurrow;

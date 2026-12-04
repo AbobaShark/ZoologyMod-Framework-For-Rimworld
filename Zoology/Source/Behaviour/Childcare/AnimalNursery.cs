@@ -841,6 +841,14 @@ namespace ZoologyMod
 
     public sealed class JobDriver_FeedNurseryYoung : JobDriver
     {
+        // Batch the ordinary per-tick milk transfer over elapsed nursing time.
+        private const int NursingStepTicks = 50;
+
+        internal bool IsNursingAt(Building_AnimalBurrow burrow) =>
+            pawn.CurJob == job && CurToilIndex == 1 && OnLastToil
+            && !asleep && TargetA.Thing == burrow && !pawn.Downed
+            && !pawn.InMentalState && !pawn.Dead;
+
         public override bool TryMakePreToilReservations(bool errorOnFailed) =>
             pawn.Reserve(TargetA, job, 1, -1, null, errorOnFailed);
 
@@ -850,11 +858,33 @@ namespace ZoologyMod
             this.FailOn(() => !ModConstants.AdvancedReproduction
                 || TargetA.Thing is Building_AnimalBurrow && !ModConstants.FamilyDenAllowed(pawn));
             yield return Toils_Goto.GotoThing(TargetIndex.A, PathEndMode.Touch);
+
+            if (TargetA.Thing is Building_AnimalBurrow burrow)
+            {
+                Toil nurse = Toils_General.Wait(AnimalLactationUtility.FullFeedSessionTicks, TargetIndex.A)
+                    .FailOnCannotTouch(TargetIndex.A, PathEndMode.Touch)
+                    .WithProgressBarToilDelay(TargetIndex.A);
+                // DriverTick decrements the counter before executing tickAction.
+                // Never lets the final elapsed interval be transferred at zero.
+                nurse.defaultCompleteMode = ToilCompleteMode.Never;
+                nurse.tickAction = () =>
+                {
+                    if (ticksLeftThisToil < 0)
+                    {
+                        ReadyForNextToil();
+                        return;
+                    }
+                    if (ticksLeftThisToil % NursingStepTicks != 0) return;
+                    if (!burrow.FeedYoung(pawn, NursingStepTicks) || ticksLeftThisToil == 0)
+                        ReadyForNextToil();
+                };
+                yield return nurse;
+                yield break;
+            }
+
             yield return Toils_General.Do(() =>
             {
-                if (TargetA.Thing is Building_AnimalBurrow burrow)
-                    burrow.FeedYoung(pawn);
-                else if (TargetA.Thing is Building_AnimalNursery nest)
+                if (TargetA.Thing is Building_AnimalNursery nest)
                     nest.FeedYoung(pawn);
             });
         }
