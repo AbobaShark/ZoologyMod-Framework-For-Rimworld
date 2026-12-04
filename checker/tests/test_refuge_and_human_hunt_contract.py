@@ -108,7 +108,7 @@ class RefugeAndHumanHuntContracts(unittest.TestCase):
         remain = section(burrow, "private bool CanRemain(Pawn pawn)", "public bool Contains(Pawn pawn)")
         self.assertIn("AnimalWinterDormancy.IsDormant(pawn)", remain)
         self.assertNotIn("Drop(familyMother);", burrow)
-        self.assertIn("OwnInfant(pawn) && ModConstants.FamilyDenAllowed(pawn)", burrow)
+        self.assertIn("ModConstants.FamilyDenAllowed(mother) && ModConstants.FamilyDenAllowed(pawn)", remain)
         self.assertIn("!ModConstants.FamilyDenAllowed(baby)", burrow)
 
     def test_human_pack_recruitment_respects_current_vanilla_eligibility(self):

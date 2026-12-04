@@ -101,7 +101,7 @@ class AnimalRefugeVisualContracts(unittest.TestCase):
         search = refuges.split("internal Building_AnimalBurrow FindReusableBurrow", 1)[1].split("public bool TryPlan", 1)[0]
         self.assertIn("state.familiarBurrows", search)
         self.assertIn("foreach (Building_AnimalBurrow den in Burrows)", search)
-        self.assertIn("den.CanHouseFamily(pawn) : den.Accepts(pawn)", search)
+        self.assertIn("den.CanHouseFamily(pawn) : den.CanEnter(pawn, allowCapture)", search)
         self.assertIn("pawn.CanReserveAndReach", search)
         self.assertIn("!den.IsForbidden(pawn)", search)
         winter_plan = winter.split("class JobGiver_AnimalWinterDormancy", 1)[1]

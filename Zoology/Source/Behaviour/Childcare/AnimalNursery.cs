@@ -656,8 +656,11 @@ namespace ZoologyMod
                 return null;
             }
 
-            if (!ModConstants.FamilyDenAllowed(mother))
+            if (!ModConstants.FamilyDenAllowed(mother)
+                || Building_AnimalBurrow.HasPendingGroupWork(mother))
                 return null;
+            Building_AnimalBurrow expansion = index.FindGroupExpansion(mother);
+            if (expansion != null) return JobGiver_AnimalBurrow.ExpansionJob(expansion, false);
             ThingDef shelter = Building_AnimalBurrow.SelectDefFor(mother);
             foreach (IntVec3 cell in GenRadial.RadialCellsAround(mother.Position, 8f, true))
                 if (JobGiver_AnimalBurrow.Diggable(mother, cell, shelter)

@@ -18,7 +18,7 @@ class BurrowNursingAndSleepContracts(unittest.TestCase):
         self.assertIn("&& !(CanNurseAtEntrance(mom, infant) && AnimalLactationUtility.CanMotherFeed(mom))", tick)
         lactation = read("Lactation/AnimalLactationUtility.cs")
         self.assertIn("burrow.Contains(mom) || burrow.CanNurseAtEntrance(mom, pup)", lactation)
-        self.assertIn("OwnInfant(infant) && Contains(infant) && IsNursingAtEntrance(mother)", burrow)
+        self.assertIn("InfantOf(infant, mother) && Contains(infant) && IsNursingAtEntrance(mother)", burrow)
         self.assertNotIn("mom.Position.InHorDistOf(burrow.Position, 4f)", lactation)
 
     def test_entrance_nursing_is_an_elapsed_timed_job(self):
@@ -50,11 +50,11 @@ class BurrowNursingAndSleepContracts(unittest.TestCase):
         sleep = refuges.split("internal static Job FindSleepRefuge", 1)[1].split(
             "internal static bool Diggable", 1)[0]
         self.assertNotIn("0.3f", sleep)
-        self.assertNotIn("0.4f", sleep)
+        self.assertIn("pawn.needs?.food?.CurLevelPercentage >= 0.4f", sleep)
         self.assertIn("budgetUnfamiliar: true", sleep)
-        self.assertIn("Zoology_EnterBurrow", sleep)
+        self.assertIn("SleepEntryJob(den)", sleep)
         self.assertIn("Zoology_SleepInTree", sleep)
-        self.assertIn("(!useBurrow && !useTree) || !CanPlanShelter(pawn)", sleep)
+        self.assertIn("(!useBurrow && !useTree && !burrower) || !CanPlanShelter(pawn)", sleep)
 
     def test_known_burrows_precede_budgeted_unfamiliar_search(self):
         refuges = read("Flee/AnimalRefuges.cs")

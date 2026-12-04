@@ -146,25 +146,27 @@ namespace ZoologyMod
         // burrow index. Familiar sites take priority over new excavation.
         internal Building_AnimalBurrow FindReusableBurrow(Pawn pawn,
             CompAnimalStrategyState state, bool familyOnly, Danger danger,
-            bool budgetUnfamiliar = false)
+            bool budgetUnfamiliar = false, bool allowCapture = false)
         {
             PathEndMode end = familyOnly ? PathEndMode.Touch : PathEndMode.OnCell;
             bool Eligible(Building_AnimalBurrow den) =>
                 den?.Spawned == true && den.Map == pawn.Map
                 && !den.IsForbidden(pawn)
-                && (familyOnly ? den.CanHouseFamily(pawn) : den.Accepts(pawn));
+                && (familyOnly ? den.CanHouseFamily(pawn) : den.CanEnter(pawn, allowCapture));
             bool Reachable(Building_AnimalBurrow den) =>
                 pawn.CanReserveAndReach(den, end, danger, int.MaxValue, 0);
 
+            Building_AnimalBurrow home = state?.homeBurrow;
+            if (Eligible(home) && Reachable(home)) return home;
             Building_AnimalBurrow preferred = state?.familyBurrow;
-            if (Eligible(preferred) && Reachable(preferred))
+            if (preferred != home && Eligible(preferred) && Reachable(preferred))
                 return preferred;
 
             if (state != null)
                 for (int i = 0; i < state.familiarBurrows.Count; i++)
                 {
                     Building_AnimalBurrow known = state.familiarBurrows[i];
-                    if (known != preferred && Eligible(known) && Reachable(known))
+                    if (known != preferred && known != home && Eligible(known) && Reachable(known))
                         return known;
                 }
 
@@ -176,7 +178,7 @@ namespace ZoologyMod
             {
                 if (den == null) continue;
                 float distance = (den.Position - pawn.Position).LengthHorizontalSquared;
-                if (distance >= bestDistance || den == preferred
+                if (distance >= bestDistance || den == preferred || den == home
                     || (state != null && state.familiarBurrows.Contains(den))
                     || !Eligible(den) || !Reachable(den))
                     continue;
@@ -196,7 +198,7 @@ namespace ZoologyMod
             var state = pawn.TryGetComp<CompAnimalStrategyState>();
             if (state != null)
             {
-                if (Potential(state.familyBurrow)) return true;
+                if (Potential(state.homeBurrow) || Potential(state.familyBurrow)) return true;
                 for (int i = 0; i < state.familiarBurrows.Count; i++)
                     if (Potential(state.familiarBurrows[i])) return true;
             }
@@ -204,6 +206,26 @@ namespace ZoologyMod
             foreach (Building_AnimalBurrow den in Burrows)
                 if (Potential(den)) return true;
             return false;
+        }
+
+        internal Building_AnimalBurrow FindGroupExpansion(Pawn pawn)
+        {
+            if (!Building_AnimalBurrow.SocialBurrower(pawn)) return null;
+            Building_AnimalBurrow home = Building_AnimalBurrow.OwnedHome(pawn);
+            if (home != null)
+                return home.CanExpandFor(pawn) && !home.IsForbidden(pawn)
+                    && pawn.CanReach(home, PathEndMode.Touch, Danger.None) ? home : null;
+            Building_AnimalBurrow best = null;
+            float distance = float.MaxValue;
+            foreach (Thing thing in Nearby(pawn.Position, (int)Building_AnimalBurrow.GroupRadius))
+                if (thing is Building_AnimalBurrow den && !den.IsForbidden(pawn)
+                    && (den.Position - pawn.Position).LengthHorizontalSquared < distance
+                    && den.CanExpandFor(pawn) && pawn.CanReach(den, PathEndMode.Touch, Danger.None))
+                {
+                    best = den;
+                    distance = (den.Position - pawn.Position).LengthHorizontalSquared;
+                }
+            return best;
         }
 
         public bool TryPlan()
@@ -733,7 +755,9 @@ namespace ZoologyMod
     {
         Burrow = 1,
         FamilyDen = 2,
-        WinterDen = 3
+        WinterDen = 3,
+        ExpandBurrow = 4,
+        RestBurrow = 5
     }
 
     public class JobGiver_AnimalBurrow : ThinkNode_JobGiver
@@ -745,10 +769,27 @@ namespace ZoologyMod
             return result;
         }
 
+        internal static Job ExpansionJob(Building_AnimalBurrow den, bool rest)
+        {
+            Job job = JobMaker.MakeJob(DefDatabase<JobDef>.GetNamed("Zoology_DigBurrow"), den);
+            job.count = (int)AnimalShelterDigPurpose.ExpandBurrow;
+            if (rest) job.targetB = den;
+            return job;
+        }
+
+        internal static Job SleepEntryJob(Building_AnimalBurrow den)
+        {
+            Job job = JobMaker.MakeJob(DefDatabase<JobDef>.GetNamed("Zoology_EnterBurrow"), den);
+            job.count = Building_AnimalBurrow.VoluntaryEntry;
+            return job;
+        }
+
         internal static bool CanDigFor(Pawn pawn, Job job)
         {
             switch ((AnimalShelterDigPurpose)job.count)
             {
+                case AnimalShelterDigPurpose.ExpandBurrow:
+                    return Building_AnimalBurrow.SocialBurrower(pawn);
                 case AnimalShelterDigPurpose.FamilyDen:
                     return ModConstants.FamilyDenAllowed(pawn);
                 case AnimalShelterDigPurpose.WinterDen:
@@ -778,13 +819,16 @@ namespace ZoologyMod
                 return null;
 
             var state = pawn.TryGetComp<CompAnimalStrategyState>();
-            if (state == null || state.nextDigPlan > GenTicks.TicksGame || !pawn.Spawned)
+            if (state == null || state.nextDigPlan > GenTicks.TicksGame || !pawn.Spawned
+                || Building_AnimalBurrow.HasPendingGroupWork(pawn))
                 return null;
             var index = pawn.Map.GetComponent<AnimalRefugeMapComponent>();
             if (index == null || !index.TryPlan()) return null;
             state.nextDigPlan = GenTicks.TicksGame + 2500;
             if (!CanPlanShelter(pawn)) return null;
 
+            Building_AnimalBurrow expansion = index.FindGroupExpansion(pawn);
+            if (expansion != null) return ExpansionJob(expansion, false);
             Building_AnimalBurrow reusable = index.FindReusableBurrow(pawn, state, false, Danger.None);
             if (reusable != null)
             {
@@ -819,18 +863,35 @@ namespace ZoologyMod
             if (index == null) return null;
             bool useBurrow = (burrower || family) && index.Burrows.Count != 0;
             bool useTree = climber && index.Trees.Count != 0;
-            if ((!useBurrow && !useTree) || !CanPlanShelter(pawn)) return null;
+            if ((!useBurrow && !useTree && !burrower) || !CanPlanShelter(pawn)) return null;
             if (useBurrow)
             {
                 // Known shelters are checked before consuming the search
                 // budget for unfamiliar buildings on the map.
                 Building_AnimalBurrow den = index.FindReusableBurrow(
-                    pawn, state, false, Danger.None, budgetUnfamiliar: true);
+                    pawn, state, false, Danger.None, budgetUnfamiliar: true, allowCapture: true);
                 if (den != null)
                 {
                     state.Remember(den);
-                    return JobMaker.MakeJob(
-                        DefDatabase<JobDef>.GetNamed("Zoology_EnterBurrow"), den);
+                    return SleepEntryJob(den);
+                }
+            }
+
+            if (burrower && !Building_AnimalBurrow.HasPendingGroupWork(pawn)
+                && pawn.needs?.food?.CurLevelPercentage >= 0.4f && index.TryPlan())
+            {
+                Building_AnimalBurrow expansion = index.FindGroupExpansion(pawn);
+                if (expansion != null) return ExpansionJob(expansion, true);
+                state.nextDigPlan = GenTicks.TicksGame + 2500;
+                ModExtension_Burrower digging = DefModExtensionCache<ModExtension_Burrower>.Get(pawn.def);
+                if (pawn.BodySize <= digging.maxBodySize
+                    && !index.HasPotentialBurrow(pawn, Danger.None, familiarOnly: false))
+                {
+                    ThingDef shelter = Building_AnimalBurrow.SelectDefFor(pawn);
+                    foreach (IntVec3 c in GenRadial.RadialCellsAround(pawn.Position, 8f, true))
+                        if (Diggable(pawn, c, shelter)
+                            && pawn.CanReserveAndReach(c, PathEndMode.OnCell, Danger.None))
+                            return DigJob(c, AnimalShelterDigPurpose.RestBurrow);
                 }
             }
 
@@ -913,9 +974,64 @@ namespace ZoologyMod
 
     public class JobDriver_DigAnimalBurrow : JobDriver
     {
+        private List<Pawn> plannedGroup;
+        internal bool IsGroupWork => Building_AnimalBurrow.SocialBurrower(pawn)
+            && job.count != (int)AnimalShelterDigPurpose.WinterDen;
+        internal bool IsExpansionOf(Building_AnimalBurrow den) =>
+            job.count == (int)AnimalShelterDigPurpose.ExpandBurrow && TargetA.Thing == den;
+
+        public override void ExposeData()
+        {
+            base.ExposeData();
+            Scribe_Collections.Look(ref plannedGroup, "burrowPlannedGroup", LookMode.Reference);
+        }
+
+        private void PlanGroup(Building_AnimalBurrow den)
+        {
+            if (!IsGroupWork || plannedGroup != null) return;
+            plannedGroup = new List<Pawn>();
+            var pawns = Map.mapPawns.AllPawnsSpawned;
+            for (int i = 0; i < pawns.Count; i++)
+            {
+                Pawn member = pawns[i];
+                if (member == pawn || member.Dead || member.def != pawn.def
+                    || member.Faction != pawn.Faction
+                    || !member.Position.InHorDistOf(pawn.Position, Building_AnimalBurrow.GroupRadius)
+                    || !ModConstants.OrdinaryBurrowAllowed(member)
+                    || Building_AnimalBurrow.HasPendingGroupWork(member)
+                    || member.jobs?.curDriver is JobDriver_DigAnimalBurrow active && active.IsGroupWork) continue;
+                Building_AnimalBurrow home = Building_AnimalBurrow.OwnedHome(member);
+                if (home != null && home != den) continue;
+                if (!member.CanReach(pawn, PathEndMode.Touch, Danger.Some)) continue;
+                CompAnimalStrategyState state = member.TryGetComp<CompAnimalStrategyState>();
+                if (state == null) continue;
+                plannedGroup.Add(member);
+                state.burrowBuilder = pawn;
+            }
+        }
+
+        private void ReleaseGroupWork()
+        {
+            if (plannedGroup == null) return;
+            foreach (Pawn member in plannedGroup)
+            {
+                CompAnimalStrategyState state = member?.TryGetComp<CompAnimalStrategyState>();
+                if (state?.burrowBuilder == pawn) state.burrowBuilder = null;
+            }
+            plannedGroup = null;
+        }
+
         public override bool TryMakePreToilReservations(bool errorOnFailed)
         {
-            if (!JobGiver_AnimalBurrow.CanDigFor(pawn, job)) return false;
+            if (!JobGiver_AnimalBurrow.CanDigFor(pawn, job)
+                || IsGroupWork && Building_AnimalBurrow.HasPendingGroupWork(pawn))
+                return false;
+            if (TargetA.Thing is Building_AnimalBurrow expansion && IsExpansionOf(expansion))
+            {
+                if (!expansion.ReserveExpansion(pawn)) return false;
+                PlanGroup(expansion);
+                return true;
+            }
             ThingDef shelter = Building_AnimalBurrow.SelectDefFor(pawn);
             if (!JobGiver_AnimalBurrow.Diggable(pawn, TargetA.Cell, shelter))
                 return false;
@@ -926,14 +1042,35 @@ namespace ZoologyMod
                 if (!pawn.Reserve(new LocalTargetInfo(part), job, 1, -1, null,
                     errorOnFailed))
                     return false;
+            PlanGroup(null);
             return true;
         }
 
         protected override IEnumerable<Toil> MakeNewToils()
         {
+            AddFinishAction(_ =>
+            {
+                if (TargetA.Thing is Building_AnimalBurrow den) den.ReleaseExpansion(pawn);
+                ReleaseGroupWork();
+            });
             this.FailOn(() => !JobGiver_AnimalBurrow.CanDigFor(pawn, job)
                 || pawn.mindState.meleeThreat != null
                 || pawn.mindState.enemyTarget != null || pawn.Downed);
+            if (TargetA.Thing is Building_AnimalBurrow expansion && IsExpansionOf(expansion))
+            {
+                this.FailOnDespawnedOrNull(TargetIndex.A);
+                this.FailOn(() => !expansion.ExpansionReservedBy(pawn));
+                yield return Toils_Goto.GotoThing(TargetIndex.A, PathEndMode.Touch);
+                yield return Toils_General.Wait(Building_AnimalBurrow.Settings.digTicks, TargetIndex.A)
+                    .FailOnCannotTouch(TargetIndex.A, PathEndMode.Touch);
+                yield return Toils_General.Do(() =>
+                {
+                    expansion.ExpandGroup(pawn, plannedGroup);
+                    if (TargetB.Thing == expansion && expansion.CanEnter(pawn, false))
+                        pawn.jobs.jobQueue.EnqueueFirst(JobGiver_AnimalBurrow.SleepEntryJob(expansion));
+                });
+                yield break;
+            }
             yield return Toils_Goto.GotoCell(TargetIndex.A, PathEndMode.OnCell);
             yield return Toils_General.Wait(Building_AnimalBurrow.Settings.digTicks);
             yield return Toils_General.Do(() =>
@@ -941,6 +1078,8 @@ namespace ZoologyMod
                 if (!JobGiver_AnimalBurrow.CanDigFor(pawn, job)) return;
                 CompAnimalStrategyState state = pawn.TryGetComp<CompAnimalStrategyState>();
                 bool familyOnly = job.count == (int)AnimalShelterDigPurpose.FamilyDen;
+                bool forRest = job.count == (int)AnimalShelterDigPurpose.RestBurrow;
+                bool forWinter = job.count == (int)AnimalShelterDigPurpose.WinterDen;
                 if (familyOnly && !Building_AnimalBurrow.NeedsFamilyBurrow(pawn)) return;
 
                 // Another animal may have finished a refuge or vacated one
@@ -953,10 +1092,14 @@ namespace ZoologyMod
                     state?.Remember(reusable);
                     if (familyOnly && reusable.TryAssignFamily(pawn) && state != null)
                         state.familyBurrow = reusable;
+                    if (forRest || forWinter)
+                        pawn.jobs.jobQueue.EnqueueFirst(forRest
+                            ? JobGiver_AnimalBurrow.SleepEntryJob(reusable)
+                            : JobMaker.MakeJob(DefDatabase<JobDef>.GetNamed("Zoology_EnterBurrow"), reusable));
                     return;
                 }
 
-                if (job.count == (int)AnimalShelterDigPurpose.Burrow
+                if ((job.count == (int)AnimalShelterDigPurpose.Burrow || forRest)
                     && index?.HasPotentialBurrow(pawn, Danger.None, familiarOnly: false) == true)
                     return;
                 ThingDef shelter = Building_AnimalBurrow.SelectDefFor(pawn);
@@ -965,26 +1108,44 @@ namespace ZoologyMod
                 var burrow = (Building_AnimalBurrow)ThingMaker.MakeThing(shelter);
                 burrow.InitializeFor(pawn);
                 GenSpawn.Spawn(burrow, TargetA.Cell, Map);
+                burrow.EstablishOwnership(pawn, plannedGroup, IsGroupWork, familyOnly);
                 state?.Remember(burrow);
                 if (familyOnly && burrow.TryAssignFamily(pawn) && state != null)
                     state.familyBurrow = burrow;
+                if (forRest || forWinter)
+                    pawn.jobs.jobQueue.EnqueueFirst(forRest
+                        ? JobGiver_AnimalBurrow.SleepEntryJob(burrow)
+                        : JobMaker.MakeJob(DefDatabase<JobDef>.GetNamed("Zoology_EnterBurrow"), burrow));
             });
         }
     }
     public class JobDriver_EnterAnimalBurrow : JobDriver
     {
-        // A refuge has shared approach slots, not consumable stack units. Contents enforce BodySize capacity.
-        public override bool TryMakePreToilReservations(bool errorOnFailed) => pawn.Reserve(TargetA, job, int.MaxValue, 0, null, errorOnFailed);
+        private bool Voluntary => job.count == Building_AnimalBurrow.VoluntaryEntry;
+        public override bool TryMakePreToilReservations(bool errorOnFailed)
+        {
+            if (TargetA.Thing is not Building_AnimalBurrow burrow) return false;
+            if (pawn.CurJob != job)
+                return burrow.CanEnter(pawn, Voluntary)
+                    && pawn.Reserve(TargetA, job, int.MaxValue, 0, null, errorOnFailed);
+            if (!burrow.ReserveEntry(pawn, Voluntary)) return false;
+            if (pawn.Reserve(TargetA, job, int.MaxValue, 0, null, errorOnFailed)) return true;
+            burrow.ReleaseEntry(pawn);
+            return false;
+        }
+
         protected override IEnumerable<Toil> MakeNewToils()
         {
+            AddFinishAction(_ => (TargetA.Thing as Building_AnimalBurrow)?.ReleaseEntry(pawn));
             this.FailOnDespawnedOrNull(TargetIndex.A);
-            this.FailOn(() => !(TargetA.Thing is Building_AnimalBurrow burrow) || !burrow.Accepts(pawn));
+            this.FailOn(() => TargetA.Thing is not Building_AnimalBurrow burrow
+                || !burrow.EntryReservedBy(pawn));
             yield return AnimalDefense.RefugeGoto(pawn);
             yield return Toils_General.Do(() =>
             {
                 var burrow = (Building_AnimalBurrow)TargetA.Thing;
                 burrow.SetThreat(TargetB.Pawn);
-                burrow.TryAcceptThing(pawn);
+                if (!burrow.TryAcceptThing(pawn)) EndJobWith(JobCondition.Incompletable);
             });
         }
     }
