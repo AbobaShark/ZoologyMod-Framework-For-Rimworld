@@ -443,9 +443,20 @@ namespace ZoologyMod
         {
             if (!NeedsFeeding(mother) || !mother.Position.InHorDistOf(Position, 4f))
                 return;
+            bool feedGroup = !DubsBadHygieneCompatibility.Active;
+            if (!feedGroup)
+                for (int i = 0; i < innerContainer.Count; i++)
+                    if (innerContainer[i] is Pawn infant && OwnInfant(infant)
+                        && infant.needs?.food?.CurLevelPercentage < 0.55f)
+                    {
+                        feedGroup = true;
+                        break;
+                    }
+
             for (int i = 0; i < innerContainer.Count; i++)
                 if (innerContainer[i] is Pawn infant && OwnInfant(infant))
-                    AnimalLactationUtility.SuckleFromLactatingPawn(infant, mother, 2500);
+                    AnimalLactationUtility.SuckleFromLactatingPawn(infant, mother, 2500,
+                        feedGroup && DubsBadHygieneCompatibility.ShouldFeedNutrition(infant, 0.55f));
         }
 
         private static bool Threatens(Pawn hunter, Pawn prey) =>
@@ -926,7 +937,8 @@ namespace ZoologyMod
                     && AnimalLactationUtility.CanMotherFeed(mom)
                     && (Contains(mom) || mom.Spawned && IsFamilyDenFor(mom)
                         && mom.Position.InHorDistOf(Position, 4f)))
-                    AnimalLactationUtility.SuckleFromLactatingPawn(infant, mom, 250);
+                    AnimalLactationUtility.SuckleFromLactatingPawn(infant, mom, 250,
+                        before < 0.7f);
 
                 float after = infant.needs?.food?.CurLevelPercentage ?? 1f;
                 if (!motherPresent || after < Settings.hungerExitThreshold && after <= before)

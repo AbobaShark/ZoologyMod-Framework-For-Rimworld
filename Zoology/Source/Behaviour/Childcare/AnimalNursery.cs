@@ -294,11 +294,20 @@ namespace ZoologyMod
             float available = Math.Max(0f, adultFood.CurLevel - adultFood.MaxLevel * 0.35f);
             if (available <= 0f) return;
 
+            bool independentNeeds = DubsBadHygieneCompatibility.Active;
+            bool hungryYoung = !independentNeeds;
             float required = 0f;
             for (int i = 0; i < young.Count; i++)
-                if (young[i] is Pawn chick && !chick.Dead && chick.needs?.food != null)
-                    required += Math.Max(0f, chick.needs.food.NutritionWanted);
+            {
+                if (young[i] is not Pawn chick || chick.Dead || chick.needs?.food == null)
+                    continue;
+                if (independentNeeds && chick.needs.food.CurLevelPercentage < 0.55f)
+                    hungryYoung = true;
+                required += NestNutritionDemand(chick, independentNeeds);
+            }
 
+            // A visit requested exclusively for water does not feed the brood.
+            if (!hungryYoung) return;
             float transfer = Math.Min(available, required);
             if (transfer <= 0f) return;
             float remainingWanted = required;
@@ -307,7 +316,7 @@ namespace ZoologyMod
             {
                 if (!(young[i] is Pawn chick) || chick.Dead || chick.needs?.food == null)
                     continue;
-                float wanted = Math.Max(0f, chick.needs.food.NutritionWanted);
+                float wanted = NestNutritionDemand(chick, independentNeeds);
                 if (wanted <= 0f) continue;
                 float allocated = Math.Min(wanted, remainingTransfer * wanted / remainingWanted);
                 chick.needs.food.CurLevel += allocated;
@@ -317,6 +326,10 @@ namespace ZoologyMod
                 if (remainingTransfer <= 0f) break;
             }
         }
+
+        private static float NestNutritionDemand(Pawn chick, bool independentNeeds) =>
+            independentNeeds && !DubsBadHygieneCompatibility.ShouldFeedNutrition(chick, 0.55f)
+                ? 0f : Math.Max(0f, chick.needs.food.NutritionWanted);
 
         private void FeedYoungWater(Pawn adult)
         {

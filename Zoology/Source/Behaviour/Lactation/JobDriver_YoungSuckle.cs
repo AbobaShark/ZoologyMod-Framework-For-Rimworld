@@ -11,6 +11,13 @@ namespace ZoologyMod
     {
         private const TargetIndex MomInd = TargetIndex.A;
         private const int suckleDurationTicks = ZoologyTickLimiter.Lactation.YoungSuckleDurationTicks;
+        private int nutritionMode = -1;
+
+        public override void ExposeData()
+        {
+            base.ExposeData();
+            Scribe_Values.Look(ref nutritionMode, "zoologyNutritionMode", -1);
+        }
 
         public override bool TryMakePreToilReservations(bool errorOnFailed)
         {
@@ -104,7 +111,11 @@ namespace ZoologyMod
                             return;
                         }
 
-                        bool babyFull = AnimalLactationUtility.SuckleFromLactatingPawn(baby, mom, 1);
+                        if (nutritionMode < 0)
+                            nutritionMode = DubsBadHygieneCompatibility.ShouldFeedNutrition(
+                                baby, AnimalLactationUtility.feedingThreshold) ? 1 : 0;
+                        bool babyFull = AnimalLactationUtility.SuckleFromLactatingPawn(
+                            baby, mom, 1, nutritionMode == 1);
                         if (babyFull)
                         {
                             baby.jobs.EndCurrentJob(JobCondition.Succeeded);
@@ -166,7 +177,8 @@ namespace ZoologyMod
                     return;
                 }
 
-                if (pawn.needs?.food != null && pawn.needs.food.CurLevelPercentage >= 0.99f)
+                if (pawn.needs?.food != null && pawn.needs.food.CurLevelPercentage >= 0.99f
+                    && !DubsBadHygieneCompatibility.IsThirsty(pawn))
                 {
                     pawn.jobs.EndCurrentJob(JobCondition.Succeeded);
                     return;

@@ -756,7 +756,12 @@ namespace ZoologyMod
             }
         }
 
-        public static bool SuckleFromLactatingPawn(Pawn pup, Pawn mom, int deltaTicks)
+        public static bool SuckleFromLactatingPawn(Pawn pup, Pawn mom, int deltaTicks) =>
+            SuckleFromLactatingPawn(pup, mom, deltaTicks,
+                DubsBadHygieneCompatibility.ShouldFeedNutrition(pup, feedingThreshold));
+
+        public static bool SuckleFromLactatingPawn(Pawn pup, Pawn mom, int deltaTicks,
+            bool feedNutrition)
         {
             try
             {
@@ -814,6 +819,13 @@ namespace ZoologyMod
                 if (!MotherHasSufficientNutrition(mom)) return false;
 
                 bool dbh = DubsBadHygieneCompatibility.Active;
+                if (!feedNutrition)
+                {
+                    if (dbh && DubsBadHygieneCompatibility.NurseWater(mom, pup, 0f) > 0f)
+                        lact.Severity = 1f;
+                    return true;
+                }
+
                 float nutritionWanted = Math.Max(0f, pup.needs.food.NutritionWanted);
                 if (!dbh && nutritionWanted <= 0f) return false;
                 float perTick = pup.needs.food.MaxLevel / (float)FullFeedSessionTicks;

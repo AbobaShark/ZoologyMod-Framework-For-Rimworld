@@ -67,6 +67,46 @@ class DbhHydrationContracts(unittest.TestCase):
         self.assertIn("remaining * wanted / required", nest)
         self.assertIn("canHydrate && DubsBadHygieneCompatibility.IsThirsty(infant)", den)
 
+    def test_water_only_nursing_cannot_debit_nutrition(self):
+        api = read("Behaviour/Shared/DubsBadHygieneCompatibility.cs")
+        nursing = read("Behaviour/Lactation/AnimalLactationUtility.cs")
+        self.assertIn("Thirst(young) == null || young.needs?.food?.CurLevelPercentage < hungerThreshold", api)
+        self.assertIn("ShouldFeedNutrition(pup, feedingThreshold)", nursing)
+        water_only = nursing.split("if (!feedNutrition)", 1)[1].split(
+            "float nutritionWanted", 1)[0]
+        self.assertIn("NurseWater(mom, pup, 0f)", water_only)
+        self.assertIn("return true;", water_only)
+        self.assertNotIn("needs.food.CurLevel", water_only)
+        self.assertNotIn("momDeduct", water_only)
+
+    def test_nursing_jobs_keep_the_initial_nutritional_intent(self):
+        for driver in ("JobDriver_YoungSuckle.cs", "JobDriver_AnimalBreastfeed.cs"):
+            with self.subTest(driver=driver):
+                source = read("Behaviour/Lactation/" + driver)
+                self.assertIn("private int nutritionMode = -1;", source)
+                self.assertIn('Scribe_Values.Look(ref nutritionMode, "zoologyNutritionMode", -1)', source)
+                self.assertIn("if (nutritionMode < 0)", source)
+                self.assertIn("ShouldFeedNutrition(", source)
+                self.assertIn("nutritionMode == 1);", source)
+
+    def test_water_only_nest_and_den_visits_do_not_feed_other_young(self):
+        nest = read("Behaviour/Childcare/AnimalNursery.cs")
+        feed = nest.split("public void FeedYoung(Pawn adult)", 1)[1].split(
+            "private void FeedYoungWater(Pawn adult)", 1)[0]
+        self.assertLess(feed.index("FeedYoungWater(adult);"), feed.index("if (!hungryYoung) return;"))
+        self.assertLess(feed.index("if (!hungryYoung) return;"), feed.index("adultFood.CurLevel -= allocated;"))
+        self.assertIn("bool hungryYoung = !independentNeeds;", feed)
+        self.assertIn("required += NestNutritionDemand(chick, independentNeeds);", feed)
+        self.assertIn("float wanted = NestNutritionDemand(chick, independentNeeds);", feed)
+        self.assertIn("ShouldFeedNutrition(chick, 0.55f)", feed)
+        den = read("Behaviour/Flee/AnimalBurrow.cs")
+        self.assertIn("bool feedGroup = !DubsBadHygieneCompatibility.Active;", den)
+        self.assertIn("feedGroup && DubsBadHygieneCompatibility.ShouldFeedNutrition(infant, 0.55f)", den)
+        self.assertIn("before < 0.7f);", den)
+        pouch = read("Behaviour/Childcare/AnimalOffspringPouch.cs")
+        self.assertIn("!DubsBadHygieneCompatibility.IsThirsty(baby)", pouch)
+        self.assertIn("DubsBadHygieneCompatibility.ShouldFeedNutrition(", pouch)
+
     def test_all_supported_language_catalogs_contain_water_ui(self):
         for language in ("English", "Russian", "Spanish", "SpanishLatin"):
             path = ROOT / "Zoology/Languages" / language / "Keyed/Keys.xml"

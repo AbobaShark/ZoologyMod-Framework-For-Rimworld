@@ -83,6 +83,11 @@ namespace ZoologyMod
             Active && pawn?.RaceProps?.Animal == true && !pawn.Dead
                 ? pawn.needs?.TryGetNeed(api.ThirstDef) : null;
 
+        // For a pawn with a separate water need, only hunger authorizes
+        // a nutritional feeding session. Exempt pawns retain normal feeding.
+        internal static bool ShouldFeedNutrition(Pawn young, float hungerThreshold) =>
+            Thirst(young) == null || young.needs?.food?.CurLevelPercentage < hungerThreshold;
+
         internal static bool IsThirsty(Pawn pawn) => IsThirsty(Thirst(pawn));
 
         internal static bool IsThirsty(Need need) =>
