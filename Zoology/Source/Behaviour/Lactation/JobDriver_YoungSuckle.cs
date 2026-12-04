@@ -85,7 +85,8 @@ namespace ZoologyMod
                             return;
                         }
 
-                        if (baby.needs?.food != null && baby.needs.food.CurLevelPercentage >= 0.99f)
+                        if (baby.needs?.food != null && baby.needs.food.CurLevelPercentage >= 0.99f
+                            && !DubsBadHygieneCompatibility.IsThirsty(baby))
                         {
                             baby.jobs.EndCurrentJob(JobCondition.Succeeded);
                             return;

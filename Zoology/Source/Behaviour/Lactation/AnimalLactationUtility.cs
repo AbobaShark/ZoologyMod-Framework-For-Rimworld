@@ -346,7 +346,8 @@ namespace ZoologyMod
                 return false;
             }
 
-            return pup.needs.food.CurLevelPercentage < feedingThreshold;
+            return pup.needs.food.CurLevelPercentage < feedingThreshold
+                || DubsBadHygieneCompatibility.IsThirsty(pup);
         }
 
         // Only called from existing hungry-baby food searches and handler feeding.
@@ -812,25 +813,24 @@ namespace ZoologyMod
 
                 if (!MotherHasSufficientNutrition(mom)) return false;
 
-                float nutritionWanted = pup.needs.food.NutritionWanted;
-                if (nutritionWanted <= 0f) return false;
-
+                float nutritionWanted = Math.Max(0f, pup.needs.food.NutritionWanted);
                 float perTick = pup.needs.food.MaxLevel / (float)FullFeedSessionTicks;
                 float providedRequested = perTick * Math.Max(1, deltaTicks);
+                float momDeduct = Math.Min(Math.Max(0f, mom.needs.food.CurLevel),
+                    Math.Min(nutritionWanted, providedRequested));
 
-                float provided = Math.Min(nutritionWanted, providedRequested);
+                if (momDeduct > 0f)
+                {
+                    mom.needs.food.CurLevel = Math.Max(0f, mom.needs.food.CurLevel - momDeduct);
+                    pup.needs.food.CurLevel = Math.Min(pup.needs.food.MaxLevel,
+                        pup.needs.food.CurLevel + momDeduct);
+                }
 
-                float momAvailable = mom.needs.food.CurLevel;
-                if (momAvailable <= 0f) return false;
-
-                float momDeduct = Math.Min(momAvailable, provided);
-
-                if (momDeduct <= 0f) return false;
-
-                float newMomLevel = mom.needs.food.CurLevel - momDeduct;
-                mom.needs.food.CurLevel = Math.Max(0f, newMomLevel);
-
-                pup.needs.food.CurLevel = Math.Min(pup.needs.food.MaxLevel, pup.needs.food.CurLevel + momDeduct);
+                float water = DubsBadHygieneCompatibility.NurseWater(
+                    mom, pup, momDeduct, deltaTicks, FullFeedSessionTicks);
+                if (momDeduct <= 0f && water <= 0f)
+                    return pup.needs.food.CurLevelPercentage >= 0.99f
+                        && !DubsBadHygieneCompatibility.IsThirsty(pup);
 
                 try
                 {
@@ -838,7 +838,8 @@ namespace ZoologyMod
                 }
                 catch { }
 
-                if (pup.needs.food.CurLevel >= pup.needs.food.MaxLevel * 0.99f)
+                if (pup.needs.food.CurLevel >= pup.needs.food.MaxLevel * 0.99f
+                    && !DubsBadHygieneCompatibility.IsThirsty(pup))
                     return true;
 
                 return false;

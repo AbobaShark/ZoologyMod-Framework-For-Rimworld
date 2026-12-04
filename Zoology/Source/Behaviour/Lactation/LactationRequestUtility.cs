@@ -154,7 +154,8 @@ namespace ZoologyMod
                     continue;
                 }
 
-                float foodPerc = candidate.needs?.food?.CurLevelPercentage ?? 1f;
+                float foodPerc = System.Math.Min(candidate.needs?.food?.CurLevelPercentage ?? 1f,
+                    DubsBadHygieneCompatibility.Urgency(candidate));
                 float distSqr = (candidate.Position - mom.Position).LengthHorizontalSquared;
                 const float eps = 1e-6f;
 

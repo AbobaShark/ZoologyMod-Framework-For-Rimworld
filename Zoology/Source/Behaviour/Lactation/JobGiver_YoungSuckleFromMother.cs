@@ -15,8 +15,7 @@ namespace ZoologyMod
             if (!pawn.IsMammal()) return null;
             if (!AnimalLactationUtility.IsAnimalBabyLifeStage(pawn.ageTracker?.CurLifeStage)) return null;
 
-            var foodNeed = pawn.needs?.food;
-            if (foodNeed == null || foodNeed.CurLevelPercentage >= AnimalLactationUtility.feedingThreshold) return null;
+            if (!AnimalLactationUtility.ChildWantsSuckle(pawn)) return null;
 
             Pawn mom = AnimalLactationUtility.FindNearestReachableMotherForPup(pawn);
             if (mom == null)

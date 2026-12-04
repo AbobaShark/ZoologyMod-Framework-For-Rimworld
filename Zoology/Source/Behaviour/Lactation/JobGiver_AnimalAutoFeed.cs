@@ -96,7 +96,7 @@ namespace ZoologyMod
                 if (p.InMentalState) continue;
 
                 var foodNeed = p.needs?.food;
-                if (foodNeed == null || foodNeed.CurLevelPercentage >= AnimalLactationUtility.feedingThreshold) continue;
+                if (!AnimalLactationUtility.ChildWantsSuckle(p)) continue;
 
                 candidates.Add(p);
             }
@@ -138,9 +138,10 @@ namespace ZoologyMod
                 if (p.InMentalState) continue;
 
                 var foodNeed = p.needs?.food;
-                if (foodNeed == null || foodNeed.CurLevelPercentage >= AnimalLactationUtility.feedingThreshold) continue;
+                if (!AnimalLactationUtility.ChildWantsSuckle(p)) continue;
 
-                float foodPerc = foodNeed.CurLevelPercentage;
+                float foodPerc = Mathf.Min(foodNeed.CurLevelPercentage,
+                    DubsBadHygieneCompatibility.Urgency(p));
                 float distSqr = (p.Position - momPosition).LengthHorizontalSquared;
                 const float eps = 1e-6f;
                 bool candidateEmpty = foodPerc <= eps;
@@ -157,7 +158,7 @@ namespace ZoologyMod
                 if (!mom.CanReach(p, PathEndMode.Touch, Danger.Deadly, false, false, TraverseMode.ByPawn)) continue;
 
                 int malStage = 0;
-                if (candidateEmpty)
+                if (foodNeed.CurLevelPercentage <= eps)
                 {
                     try
                     {
