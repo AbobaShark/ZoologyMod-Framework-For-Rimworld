@@ -99,9 +99,13 @@ class RefugeAndHumanHuntContracts(unittest.TestCase):
         finish = section(opening, "Thing target = TargetA.Thing;", "\n        }\n    }")
         self.assertIn("AnimalBurrowHunt.Open(pawn, target);", finish)
         self.assertIn("if (target.Spawned && target is not Building_AnimalBurrow)", finish)
+        self.assertIn("target.Map.designationManager.TryRemoveDesignationOn(", finish)
         self.assertNotIn("RemoveDesignation(designation)", finish)
         burrow = read("Behaviour/Flee/AnimalBurrow.cs")
-        self.assertIn("if (Spawned && innerContainer.Count == 0)", burrow)
+        excavation = section(burrow, "public void Excavate(", "public override void ExposeData()")
+        after_drop = excavation.split("if (!Drop(content)) continue;", 1)[1]
+        self.assertRegex(after_drop, r"if \(!Spawned\) return;\s*"
+                         r"if \(innerContainer.Count == 0\)\s*\{\s*Destroy\(DestroyMode.Vanish\);")
 
     def test_family_den_switch_preserves_independent_winter_dormancy(self):
         burrow = read("Behaviour/Flee/AnimalBurrow.cs")

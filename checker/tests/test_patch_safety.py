@@ -15,6 +15,7 @@ from core.rimworld_original_xml import OriginalXmlIndex
 from core.rimworld_patch_apply import PatchApplier
 from core.patch_engine import PatchGenerator
 from core.rimworld_patch_optimizer import PatchOptimizer
+from core.xml_routing import load_rules
 from rimworld_xml_generator import build_ce_patch, update_ce_on_thing_inplace
 
 
@@ -411,10 +412,14 @@ class CombatExtendedBodyShapeSafetyTests(unittest.TestCase):
         )
 
     def test_committed_patches_never_remove_only_body_shape(self):
-        roots = [
-            CHECKER_DIR / "output/staged/files",
-            CHECKER_DIR.parent / "Zoology",
-        ]
+        mod = CHECKER_DIR.parent / "Zoology"
+        # Scan the directories RimWorld loads, including optional content for
+        # either supported version. Local builds also live under the mod root.
+        content_roots = {mod}
+        for rules in load_rules(mod).values():
+            content_roots.update(mod / folder for folder, _ in rules)
+        roots = [root / kind for root in sorted(content_roots) for kind in ("Defs", "Patches")]
+        roots.append(CHECKER_DIR / "output/staged/files")
         unsafe = []
         incomplete_extensions = []
         for root in roots:

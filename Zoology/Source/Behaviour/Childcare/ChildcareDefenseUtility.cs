@@ -671,8 +671,8 @@ namespace ZoologyMod
             try
             {
                 component.TryGetProtectors(egg, childcareOwnerScratch);
-                var nursery = ThingOwnerUtility.GetAnyParent<Building_AnimalNursery>(egg);
-                if (nursery != null)
+                if (ModConstants.AnimalNests && !egg.Spawned
+                    && ThingOwnerUtility.GetAnyParent<Building_AnimalNursery>(egg) is Building_AnimalNursery nursery)
                 {
                     TryAddUniqueProtector(childcareOwnerScratch, nursery.Mother);
                     TryAddUniqueProtector(childcareOwnerScratch, nursery.Father);
@@ -1424,7 +1424,7 @@ namespace ZoologyMod
             if (!IsEggProtectionEnabled || thing == null || thing.Destroyed)
                 return false;
             if (thing is Building_AnimalNursery nest)
-                return IsEggIncubatedNow(GetIncubationEgg(nest));
+                return ModConstants.AnimalNests && IsEggIncubatedNow(GetIncubationEgg(nest));
             if (!IsEggThing(thing))
                 return false;
 
@@ -1439,7 +1439,7 @@ namespace ZoologyMod
             bool incubates;
             if (mother != null)
                 incubates = ChildcareUtility.HasChildcareExtension(mother);
-            else
+            else if (ModConstants.AnimalNests)
             {
                 // Fertilized eggs retain species identity even if parentage is
                 // unavailable (spawned eggs, dead parents, merged clutches).
@@ -1448,6 +1448,7 @@ namespace ZoologyMod
                 incubates = DefModExtensionCache<ModExtensiom_Chlidcare>.Get(kind) != null
                     || DefModExtensionCache<ModExtensiom_Chlidcare>.Get(kind.race) != null;
             }
+            else return false;
             return !incubates || (IsFertilizedEgg(thing) && IsEggIncubatedNow(thing));
         }
 
@@ -1512,7 +1513,8 @@ namespace ZoologyMod
 
             // The parent's nest is already indexed by its strategy state.
             // A held egg cannot be found by the ground-food search.
-            Building_AnimalNursery nest = mother.TryGetComp<CompAnimalStrategyState>()?.nursery;
+            Building_AnimalNursery nest = ModConstants.AnimalNests
+                ? mother.TryGetComp<CompAnimalStrategyState>()?.nursery : null;
             if (nest != null && IsEggIncubationTargetForMother(mother, nest)
                 && mother.Position.InHorDistOf(nest.Position, EggIncubationSearchRadius)
                 && mother.CanReach(nest, PathEndMode.Touch, Danger.Some))
@@ -1687,7 +1689,7 @@ namespace ZoologyMod
 
             if (target is Building_AnimalNursery nest)
             {
-                if (!ModConstants.AdvancedReproduction || nest.Mother != mother)
+                if (!ModConstants.AnimalNests || !ModConstants.AdvancedReproduction || nest.Mother != mother)
                     return false;
                 if (!NeedsEggIncubation(egg) && !NeedsEggIncubation(nest))
                     return false;

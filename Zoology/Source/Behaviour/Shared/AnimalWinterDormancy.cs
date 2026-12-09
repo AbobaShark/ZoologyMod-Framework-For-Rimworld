@@ -60,7 +60,8 @@ namespace ZoologyMod
 
         internal static bool CanEnter(Pawn pawn)
         {
-            return ModConstants.WinterDormancy && pawn?.Spawned == true && !pawn.Downed
+            return ModConstants.AnimalBurrows && ModConstants.WinterDormancy
+                && pawn?.Spawned == true && !pawn.Downed
                 && !pawn.InMentalState && pawn.needs?.food?.CurLevelPercentage >= 0.8f
                 && pawn.health.hediffSet.BleedRateTotal <= 0f
                 && pawn.mindState?.enemyTarget == null && pawn.mindState?.meleeThreat == null
@@ -70,7 +71,7 @@ namespace ZoologyMod
 
         internal static bool CanUseWinterDen(Pawn pawn)
         {
-            if (!ModConstants.WinterDormancy || pawn == null || pawn.Dead || pawn.Destroyed
+            if (!ModConstants.AnimalBurrows || !ModConstants.WinterDormancy || pawn == null || pawn.Dead || pawn.Destroyed
                 || !FactionAllowed(pawn)
                 || pawn.MapHeld == null || !Winter(pawn, pawn.MapHeld))
                 return false;
@@ -81,7 +82,7 @@ namespace ZoologyMod
 
         internal static bool IsDormant(Pawn pawn)
         {
-            if (!ModConstants.WinterDormancy || pawn?.Spawned != false
+            if (!ModConstants.AnimalBurrows || !ModConstants.WinterDormancy || pawn?.Spawned != false
                 || pawn.Dead || !FactionAllowed(pawn)) return false;
             CompAnimalStrategyState state = pawn.TryGetComp<CompAnimalStrategyState>();
             return state?.inWinterDormancy == true
@@ -116,7 +117,7 @@ namespace ZoologyMod
     {
         protected override Job TryGiveJob(Pawn pawn)
         {
-            if (!ModConstants.WinterDormancy) return null;
+            if (!ModConstants.AnimalBurrows || !ModConstants.WinterDormancy) return null;
             if (pawn?.Spawned != true || pawn.Map == null || !AnimalWinterDormancy.FactionAllowed(pawn)
                 || !(pawn.needs?.food?.CurLevelPercentage >= 0.8f)
                 || !AnimalWinterDormancy.For(pawn.def))

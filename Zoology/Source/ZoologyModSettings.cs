@@ -45,6 +45,9 @@ namespace ZoologyMod
         public bool RealisticCaptiveGestation = false;
         public bool RealisticOffspringCounts = false;
         public bool EnableAdvancedThreatAvoidance = ModConstants.DefaultEnableAdvancedThreatAvoidance;
+        public bool EnableTreeClimbing = ModConstants.DefaultEnableTreeClimbing;
+        public bool EnableAnimalBurrows = ModConstants.DefaultEnableAnimalBurrows;
+        public bool EnableAnimalNests = ModConstants.DefaultEnableAnimalNests;
         public bool ShowTreeClimbingIndicator = ModConstants.DefaultShowTreeClimbingIndicator;
         public bool EnableWaterHabitatBehavior = ModConstants.DefaultEnableWaterHabitatBehavior;
         public bool EnableWinterDormancy = ModConstants.DefaultEnableWinterDormancy;
@@ -456,16 +459,18 @@ namespace ZoologyMod
                         + (EnablePreyFleeFromPredators ? 150f : 0f)
                         + (EnablePredatorDefendCorpse ? 156f : 0f);
                 case SettingsPage.Physiology:
-                    return 1705f
+                    return 1740f
                         + (EnableAnimalChildcare && AnimalsFreeFromHumans ? 90f : 0f)
-                        + (EnableAdvancedReproductiveBehavior ? 35f : 0f)
-                        + (EnableAdvancedReproductiveBehavior && EnableAdvancedThreatAvoidance ? 35f : 0f);
+                        + (EnableAdvancedReproductiveBehavior && EnableAnimalNests ? 35f : 0f)
+                        + (EnableAdvancedReproductiveBehavior && EnableAdvancedThreatAvoidance && EnableAnimalBurrows ? 35f : 0f);
                 case SettingsPage.Combat:
                     return 580f;
                 case SettingsPage.OtherBehavior:
-                    return 2485f
-                        + (EnableAdvancedThreatAvoidance ? 35f : 0f)
-                        + (EnableWinterDormancy ? 35f : 0f)
+                    return 2520f
+                        + (EnableTreeClimbing && EnableAdvancedThreatAvoidance ? 35f : 0f)
+                        + (EnableAnimalBurrows && EnableAdvancedThreatAvoidance ? 35f : 0f)
+                        + (EnableAnimalBurrows ? 35f : 0f)
+                        + (EnableAnimalBurrows && EnableWinterDormancy ? 35f : 0f)
                         + ((EnablePetPlay || EnablePetBonding) ? 96f : 0f)
                         + (EnableCustomFleeDanger ? 170f : 0f)
                         + (EnableIgnoreSmallPetsByRaiders ? 200f : 0f)
@@ -581,11 +586,14 @@ namespace ZoologyMod
                 "Zoology_EnableAdvancedReproduction_Label".Translate(),
                 ref EnableAdvancedReproductiveBehavior,
                 "Zoology_EnableAdvancedReproduction_Desc".Translate());
+            list.CheckboxLabeled("Zoology_EnableAnimalNests_Label".Translate(),
+                ref EnableAnimalNests, "Zoology_EnableAnimalNests_Desc".Translate());
             if (EnableAdvancedReproductiveBehavior)
             {
-                list.CheckboxLabeled("Zoology_TamedAnimalNests_Label".Translate(),
-                    ref AllowTamedAnimalNests, "Zoology_TamedAnimalNests_Desc".Translate());
-                if (EnableAdvancedThreatAvoidance)
+                if (EnableAnimalNests)
+                    list.CheckboxLabeled("Zoology_TamedAnimalNests_Label".Translate(),
+                        ref AllowTamedAnimalNests, "Zoology_TamedAnimalNests_Desc".Translate());
+                if (EnableAdvancedThreatAvoidance && EnableAnimalBurrows)
                     list.CheckboxLabeled("Zoology_TamedAnimalFamilyDens_Label".Translate(),
                         ref AllowTamedAnimalFamilyDens, "Zoology_TamedAnimalFamilyDens_Desc".Translate());
             }
@@ -821,22 +829,30 @@ namespace ZoologyMod
             list.CheckboxLabeled("Zoology_EnableAdvancedThreatAvoidance_Label".Translate(),
                 ref EnableAdvancedThreatAvoidance,
                 "Zoology_EnableAdvancedThreatAvoidance_Desc".Translate());
-            if (EnableAdvancedThreatAvoidance)
+            list.CheckboxLabeled("Zoology_EnableTreeClimbing_Label".Translate(),
+                ref EnableTreeClimbing, "Zoology_EnableTreeClimbing_Desc".Translate());
+            if (EnableTreeClimbing && EnableAdvancedThreatAvoidance)
+                list.CheckboxLabeled("Zoology_ShowTreeClimbingIndicator_Label".Translate(),
+                    ref ShowTreeClimbingIndicator, "Zoology_ShowTreeClimbingIndicator_Desc".Translate());
+            list.CheckboxLabeled("Zoology_EnableAnimalBurrows_Label".Translate(),
+                ref EnableAnimalBurrows, "Zoology_EnableAnimalBurrows_Desc".Translate());
+            if (EnableAnimalBurrows && EnableAdvancedThreatAvoidance)
                 list.CheckboxLabeled("Zoology_TamedAnimalBurrows_Label".Translate(),
                     ref AllowTamedAnimalBurrows, "Zoology_TamedAnimalBurrows_Desc".Translate());
-            list.CheckboxLabeled("Zoology_ShowTreeClimbingIndicator_Label".Translate(),
-                ref ShowTreeClimbingIndicator, "Zoology_ShowTreeClimbingIndicator_Desc".Translate());
             list.GapLine(12f);
             list.CheckboxLabeled("Zoology_EnableWaterHabitatBehavior_Label".Translate(),
                 ref EnableWaterHabitatBehavior,
                 "Zoology_EnableWaterHabitatBehavior_Desc".Translate());
-            list.GapLine(12f);
-            list.CheckboxLabeled("Zoology_EnableWinterDormancy_Label".Translate(),
-                ref EnableWinterDormancy,
-                "Zoology_EnableWinterDormancy_Desc".Translate());
-            if (EnableWinterDormancy)
-                list.CheckboxLabeled("Zoology_TamedAnimalWinterDormancy_Label".Translate(),
-                    ref AllowTamedAnimalWinterDormancy, "Zoology_TamedAnimalWinterDormancy_Desc".Translate());
+            if (EnableAnimalBurrows)
+            {
+                list.GapLine(12f);
+                list.CheckboxLabeled("Zoology_EnableWinterDormancy_Label".Translate(),
+                    ref EnableWinterDormancy,
+                    "Zoology_EnableWinterDormancy_Desc".Translate());
+                if (EnableWinterDormancy)
+                    list.CheckboxLabeled("Zoology_TamedAnimalWinterDormancy_Label".Translate(),
+                        ref AllowTamedAnimalWinterDormancy, "Zoology_TamedAnimalWinterDormancy_Desc".Translate());
+            }
             list.GapLine(12f);
             list.CheckboxLabeled("Zoology_EnableCustomFleeDanger_Label".Translate(), ref EnableCustomFleeDanger, "Zoology_EnableCustomFleeDanger_Desc".Translate());
 
@@ -1181,6 +1197,9 @@ namespace ZoologyMod
             RealisticCaptiveGestation = false;
             RealisticOffspringCounts = false;
             EnableAdvancedThreatAvoidance = ModConstants.DefaultEnableAdvancedThreatAvoidance;
+            EnableTreeClimbing = ModConstants.DefaultEnableTreeClimbing;
+            EnableAnimalBurrows = ModConstants.DefaultEnableAnimalBurrows;
+            EnableAnimalNests = ModConstants.DefaultEnableAnimalNests;
             ShowTreeClimbingIndicator = ModConstants.DefaultShowTreeClimbingIndicator;
             EnableWaterHabitatBehavior = ModConstants.DefaultEnableWaterHabitatBehavior;
             EnableWinterDormancy = ModConstants.DefaultEnableWinterDormancy;
@@ -1304,6 +1323,9 @@ namespace ZoologyMod
             Scribe_Values.Look(ref RealisticCaptiveGestation, "RealisticCaptiveGestation", false);
             Scribe_Values.Look(ref RealisticOffspringCounts, "RealisticOffspringCounts", false);
             Scribe_Values.Look(ref EnableAdvancedThreatAvoidance, "EnableAdvancedThreatAvoidance", ModConstants.DefaultEnableAdvancedThreatAvoidance);
+            Scribe_Values.Look(ref EnableTreeClimbing, "EnableTreeClimbing", ModConstants.DefaultEnableTreeClimbing);
+            Scribe_Values.Look(ref EnableAnimalBurrows, "EnableAnimalBurrows", ModConstants.DefaultEnableAnimalBurrows);
+            Scribe_Values.Look(ref EnableAnimalNests, "EnableAnimalNests", ModConstants.DefaultEnableAnimalNests);
             Scribe_Values.Look(ref ShowTreeClimbingIndicator, "ShowTreeClimbingIndicator", ModConstants.DefaultShowTreeClimbingIndicator);
             Scribe_Values.Look(ref EnableWaterHabitatBehavior, "EnableWaterHabitatBehavior", ModConstants.DefaultEnableWaterHabitatBehavior);
             Scribe_Values.Look(ref EnableWinterDormancy, "EnableWinterDormancy", ModConstants.DefaultEnableWinterDormancy);
@@ -1396,7 +1418,10 @@ namespace ZoologyMod
                 | (AllowTamedAnimalWinterDormancy ? 16 : 0)
                 | (AllowTamedAnimalNests ? 32 : 0)
                 | (AllowTamedAnimalBurrows ? 64 : 0)
-                | (AllowTamedAnimalFamilyDens ? 128 : 0);
+                | (AllowTamedAnimalFamilyDens ? 128 : 0)
+                | (EnableTreeClimbing ? 256 : 0)
+                | (EnableAnimalBurrows ? 512 : 0)
+                | (EnableAnimalNests ? 1024 : 0);
         }
 
         private int GetRuntimePatchToggleHash()
@@ -1412,6 +1437,9 @@ namespace ZoologyMod
                 hash = hash * 31 + (HideBarnAnimalsFromAnimalTab ? 1 : 0);
                 hash = hash * 31 + (EnableAdvancedReproductiveBehavior ? 1 : 0);
                 hash = hash * 31 + (EnableAdvancedThreatAvoidance ? 1 : 0);
+                hash = hash * 31 + (EnableTreeClimbing ? 1 : 0);
+                hash = hash * 31 + (EnableAnimalBurrows ? 1 : 0);
+                hash = hash * 31 + (EnableAnimalNests ? 1 : 0);
                 hash = hash * 31 + (EnableWinterDormancy ? 1 : 0);
                 hash = hash * 31 + (EnableWaterHabitatBehavior ? 1 : 0);
                 hash = hash * 31 + (EnableCustomFleeDanger ? 1 : 0);

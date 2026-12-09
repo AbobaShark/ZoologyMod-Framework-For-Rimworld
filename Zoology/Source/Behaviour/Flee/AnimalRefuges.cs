@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using HarmonyLib;
 using RimWorld;
 using UnityEngine;
@@ -44,7 +45,23 @@ namespace ZoologyMod
         public override void FinalizeInit()
         {
             base.FinalizeInit();
+            if (ModConstants.Settings is ZoologyModSettings settings
+                && (!settings.EnableAnimalBurrows || !settings.EnableAnimalNests))
+                RemoveDisabledShelters(map, !settings.EnableAnimalBurrows, !settings.EnableAnimalNests);
             RebuildIndexes();
+        }
+
+        internal static void RemoveDisabledShelters(Map map, bool removeBurrows, bool removeNests)
+        {
+            // Use the game's holder list even when the mod's indexing patches are off.
+            // Destruction changes the list and may spawn occupants, so take a snapshot.
+            var shelters = map.listerThings.ThingsInGroup(ThingRequestGroup.ThingHolder)
+                .Where(thing => removeBurrows && thing is Building_AnimalBurrow
+                    || thing is Building_AnimalNursery nest && (nest.IsLegacyDen ? removeBurrows : removeNests))
+                .ToList();
+            foreach (Thing shelter in shelters)
+                if (shelter.Spawned)
+                    shelter.Destroy(DestroyMode.Vanish);
         }
 
         // A one-time repair after re-enabling the master runtime switch.
@@ -282,9 +299,10 @@ namespace ZoologyMod
 
     internal static class AnimalDefense
     {
-        public static bool IsInTree(Pawn pawn) => pawn?.jobs?.curDriver is JobDriver_AnimalTreeRefuge tree && tree.AtHeight;
+        public static bool IsInTree(Pawn pawn) => pawn?.jobs?.curDriver is JobDriver_AnimalTreeRefuge tree
+            && tree.AtHeight && ModConstants.TreeClimbing;
         public static bool CanClimbTree(Pawn pawn, Plant tree) => pawn != null && UsableTree(pawn, tree);
-        public static bool BlocksMelee(Pawn attacker, Pawn target) => IsInTree(target) && ModConstants.AdvancedThreatAvoidance && attacker?.Flying != true
+        public static bool BlocksMelee(Pawn attacker, Pawn target) => IsInTree(target) && attacker?.Flying != true
             && !CanClimbTree(attacker, target.CurJob.targetA.Thing as Plant);
         public static bool DirectClimbingThreat(Pawn threat, Pawn prey, Plant tree) => threat?.CurJob?.targetA.Pawn == prey
             && (IsMeleeJob(threat.CurJob) || threat.jobs.curDriver is JobDriver_AnimalStalk) && CanClimbTree(threat, tree);
@@ -415,11 +433,14 @@ namespace ZoologyMod
             float range = Math.Max(30f, ranged.verbProps.range + 3f);
             return source.Position.InHorDistOf(pawn.Position, range);
         }
-        public static bool UsableTree(Pawn pawn, Plant tree)
+        public static bool UsableTree(Pawn pawn, Plant tree) =>
+            ModConstants.TreeClimbing && CanReachCanopy(pawn, tree);
+
+        internal static bool CanReachCanopy(Pawn pawn, Plant tree)
         {
-            if (pawn == null) return false;
+            if (pawn == null || !ModConstants.AdvancedThreatAvoidance) return false;
             var ext = DefModExtensionCache<ModExtension_TreeClimber>.Get(pawn.def);
-            return ext != null && ModConstants.AdvancedThreatAvoidance
+            return ext != null
                 && pawn.BodySize <= ext.maxBodySize && tree?.Spawned == true && tree.Map == pawn.Map
                 && tree.def.plant.IsTree && !tree.def.plant.isStump && tree.Growth >= ext.minTreeGrowth && !tree.IsBurning() && !tree.IsForbidden(pawn);
         }
@@ -611,12 +632,13 @@ namespace ZoologyMod
                     treeThreat = true;
             }
             bool canShelter = CanUseShelter(pawn);
-            Building_AnimalBurrow familyDen = state.familyBurrow;
-            bool burrower = DefModExtensionCache<ModExtension_Burrower>.Has(pawn)
-                || AnimalOffspringShelter.For(pawn.def) == OffspringShelterMode.DEN;
-            ModExtension_TreeClimber climber =
-                DefModExtensionCache<ModExtension_TreeClimber>.Get(pawn.def);
-            bool canClimb = canShelter && climber != null
+            bool useBurrows = canShelter && ModConstants.AnimalBurrows;
+            Building_AnimalBurrow familyDen = useBurrows ? state.familyBurrow : null;
+            bool burrower = useBurrows && (DefModExtensionCache<ModExtension_Burrower>.Has(pawn)
+                || AnimalOffspringShelter.For(pawn.def) == OffspringShelterMode.DEN);
+            ModExtension_TreeClimber climber = canShelter && ModConstants.TreeClimbing
+                ? DefModExtensionCache<ModExtension_TreeClimber>.Get(pawn.def) : null;
+            bool canClimb = climber != null
                 && pawn.BodySize <= climber.maxBodySize && !ranged && !treeThreat
                 && !RememberedRangedThreat(pawn, state);
 
@@ -633,7 +655,7 @@ namespace ZoologyMod
                     return;
                 if (candidate is Building_AnimalBurrow hole)
                 {
-                    if (!canShelter || (!burrower && candidate != familyDen)
+                    if (!useBurrows || (!burrower && candidate != familyDen)
                         || (candidate != familyDen
                             && !candidate.Position.InHorDistOf(pawn.Position, 12f))
                         || !hole.Accepts(pawn))
@@ -667,7 +689,7 @@ namespace ZoologyMod
                     nearest3 = candidate; d3 = d;
                 }
             }
-            if (canShelter)
+            if (canClimb || burrower || familyDen != null)
             {
                 if (familyDen?.IsFamilyDenFor(pawn) == true) Consider(familyDen);
                 foreach (Thing candidate in index.Nearby(pawn.Position, 24))
@@ -786,6 +808,7 @@ namespace ZoologyMod
 
         internal static bool CanDigFor(Pawn pawn, Job job)
         {
+            if (!ModConstants.AnimalBurrows) return false;
             switch ((AnimalShelterDigPurpose)job.count)
             {
                 case AnimalShelterDigPurpose.ExpandBurrow:
@@ -857,7 +880,7 @@ namespace ZoologyMod
             bool family = ModConstants.FamilyDenAllowed(pawn)
                 && (AnimalOffspringShelter.For(pawn.def) == OffspringShelterMode.DEN
                     || state.familyBurrow?.IsFamilyDenFor(pawn) == true);
-            bool climber = DefModExtensionCache<ModExtension_TreeClimber>.Has(pawn);
+            bool climber = ModConstants.TreeClimbing && DefModExtensionCache<ModExtension_TreeClimber>.Has(pawn);
             if (!burrower && !family && !climber) return null;
             var index = pawn.Map.GetComponent<AnimalRefugeMapComponent>();
             if (index == null) return null;
@@ -956,7 +979,8 @@ namespace ZoologyMod
     [HarmonyPatch(typeof(JobGiver_GetRest), "TryGiveJob")]
     internal static class Patch_AnimalGroundSleepRefuge
     {
-        private static bool Prepare() => ModConstants.AdvancedThreatAvoidance;
+        private static bool Prepare() => ModConstants.AdvancedThreatAvoidance
+            && (ModConstants.TreeClimbing || ModConstants.AnimalBurrows);
 
         [HarmonyPriority(Priority.Last)]
         private static void Postfix(Pawn pawn, ref Job __result)
@@ -1138,7 +1162,7 @@ namespace ZoologyMod
         {
             AddFinishAction(_ => (TargetA.Thing as Building_AnimalBurrow)?.ReleaseEntry(pawn));
             this.FailOnDespawnedOrNull(TargetIndex.A);
-            this.FailOn(() => TargetA.Thing is not Building_AnimalBurrow burrow
+            this.FailOn(() => !ModConstants.AnimalBurrows || TargetA.Thing is not Building_AnimalBurrow burrow
                 || !burrow.EntryReservedBy(pawn));
             yield return AnimalDefense.RefugeGoto(pawn);
             yield return Toils_General.Do(() =>
@@ -1158,7 +1182,7 @@ namespace ZoologyMod
         private float canopyOffsetX, canopyOffsetY, canopyOffsetZ;
         // The position and whole-body depth are fixed at ascent. Rendering
         // never scans the tree, reads pixels or searches for other occupants.
-        public override Vector3 ForcedBodyOffset => !AtHeight ? Vector3.zero
+        public override Vector3 ForcedBodyOffset => !AtHeight || !ModConstants.TreeClimbing ? Vector3.zero
             : hasCanopyOffset
                 ? new Vector3(canopyOffsetX, canopyOffsetY, canopyOffsetZ)
                 : new Vector3(0f, 0f, Mathf.Clamp(
@@ -1176,7 +1200,7 @@ namespace ZoologyMod
         }
         public override bool TryMakePreToilReservations(bool errorOnFailed)
         {
-            if (!ModConstants.AdvancedThreatAvoidance) return false;
+            if (!ModConstants.TreeClimbing) return false;
             Plant tree = TargetA.Thing as Plant;
             var component = pawn.Map?.GetComponent<AnimalRefugeMapComponent>();
             if (tree == null || component == null
@@ -1380,6 +1404,8 @@ namespace ZoologyMod
     [HarmonyPatch(typeof(Verb), nameof(Verb.CanHitTargetFrom))]
     internal static class Patch_TreeMeleeAccess
     {
+        private static bool Prepare() => ModConstants.TreeClimbing || ModConstants.AnimalNests;
+
         static bool Prefix(Verb __instance, LocalTargetInfo targ, ref bool __result)
         {
             if (!__instance.verbProps.IsMeleeAttack) return true;

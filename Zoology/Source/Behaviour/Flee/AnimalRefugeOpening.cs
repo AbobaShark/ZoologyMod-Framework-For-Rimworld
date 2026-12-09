@@ -57,6 +57,8 @@ namespace ZoologyMod
     [HarmonyPatch(typeof(Designator_Open), nameof(Designator_Open.CanDesignateThing))]
     internal static class Patch_RefugeVanillaOpen
     {
+        private static bool Prepare() => ModConstants.AnimalBurrows || ModConstants.AnimalNests;
+
         private static bool Prefix(Thing __0, ref AcceptanceReport __result)
         {
             if (!AnimalRefugeOpening.IsRefuge(__0)) return true;

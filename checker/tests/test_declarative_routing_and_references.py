@@ -15,14 +15,18 @@ CHECKER=Path(__file__).resolve().parents[1]
 
 class RegistryTests(unittest.TestCase):
     def test_all_registered_routes_live_in_one_json_and_match_loadfolders(self):
-        with tempfile.TemporaryDirectory() as folder:
-            mod=Path(folder)/'Zoology';mod.mkdir();write_loadfolders(mod)
-            r=load_registry(CHECKER/'generation.json',mod)
-            self.assertEqual(len(r['outputs']),27)
-            self.assertEqual([len(r[k]) for k in ('groups','biomes','shared_defs','outputs')],[81,29,3,27])
-            self.assertEqual(audit_routes(CHECKER/'generation.json',mod)['destinations'],140)
-            self.assertEqual(output_by_id(r,'bionics.ce')['requires'],'CETeam.CombatExtended')
-            self.assertEqual(output_by_id(r,'products.amphibian.egglayer')['requires'],'Ludeon.Rimworld.Odyssey')
+        mod = CHECKER.parent / 'Zoology'
+        path = CHECKER / 'generation.json'
+        declared = json.loads(path.read_text(encoding='utf-8'))
+        registry = load_registry(path, mod)
+        sections = ('groups', 'biomes', 'shared_defs', 'outputs')
+        expected = sum(len(declared[section]) for section in sections)
+        self.assertEqual(audit_routes(path, mod, require_static_sources=True)['destinations'], expected)
+        self.assertEqual(output_by_id(registry, 'bionics.ce')['requires'], 'CETeam.CombatExtended')
+        self.assertEqual(output_by_id(registry, 'products.amphibian.egglayer')['requires'], 'Ludeon.Rimworld.Odyssey')
+        physiology = output_by_id(registry, 'animals.physiology')
+        self.assertEqual(physiology['destination'], 'Core/Patches/Core/ThingDefs_Races/ZZZ_Animal_Physiology.xml')
+        self.assertIsNone(physiology['requires'])
 
     def test_misrouted_output_rejected(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -33,7 +33,9 @@ class TreeNestLayingContracts(unittest.TestCase):
         src = NURSERY.read_text(encoding="utf-8")
         egg_job = src.split("public sealed class JobDriver_LayEggInTreeNest", 1)[1].split(
             "[HarmonyPatch(typeof(Thing)", 1)[0]
-        self.assertIn("Toils_Goto.GotoThing(TargetIndex.A, PathEndMode.Touch)", egg_job)
+        self.assertRegex(egg_job, r"Toils_Goto\.GotoThing\(TargetIndex\.A,\s*"
+                         r"TargetA\.Thing is Building_AnimalNursery target && target\.TreeNest\s*"
+                         r"\? PathEndMode\.Touch : PathEndMode\.OnCell\)")
         self.assertIn("layer.ProduceEgg()", egg_job)
         self.assertIn("container?.Accepts(egg.def) == true", egg_job)
         self.assertIn("container.innerContainer.TryAdd(egg)", egg_job)
@@ -87,7 +89,7 @@ class TreeNestLayingContracts(unittest.TestCase):
         self.assertNotIn("NextEggType()", lay)
         self.assertIn("AnimalNestEggUtility.FindReusableNest(pawn, mode)", lay)
         self.assertIn("nursery.ClaimFor(pawn);", lay)
-        self.assertIn(": JobDefOf.LayEgg;", lay)
+        self.assertIn('DefDatabase<JobDef>.GetNamed("Zoology_LayEggInTreeNest")', lay)
         self.assertIn("__result = JobMaker.MakeJob(layDef, nursery);", lay)
 
         nests = ET.parse(ROOT / "Zoology/Core/Defs/ThingDefs/AnimalNursery.xml").getroot()

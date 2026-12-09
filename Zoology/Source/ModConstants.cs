@@ -34,6 +34,9 @@ namespace ZoologyMod
         public const bool DefaultEnableAnimalChildcare = true;
         public const bool DefaultEnableAdvancedReproductiveBehavior = true;
         public const bool DefaultEnableAdvancedThreatAvoidance = true;
+        public const bool DefaultEnableTreeClimbing = true;
+        public const bool DefaultEnableAnimalBurrows = true;
+        public const bool DefaultEnableAnimalNests = true;
         public const bool DefaultShowTreeClimbingIndicator = true;
         public const bool DefaultEnableWaterHabitatBehavior = true;
         public const bool DefaultEnableWinterDormancy = true;
@@ -109,6 +112,16 @@ namespace ZoologyMod
             Settings is ZoologyModSettings s
                 ? !s.DisableAllRuntimePatches && s.EnableAdvancedThreatAvoidance
                 : DefaultEnableAdvancedThreatAvoidance;
+        public static bool TreeClimbing => AdvancedThreatAvoidance
+            && (Settings?.EnableTreeClimbing ?? DefaultEnableTreeClimbing);
+        public static bool AnimalBurrows =>
+            Settings is ZoologyModSettings s
+                ? !s.DisableAllRuntimePatches && s.EnableAnimalBurrows
+                : DefaultEnableAnimalBurrows;
+        public static bool AnimalNests =>
+            Settings is ZoologyModSettings s
+                ? !s.DisableAllRuntimePatches && s.EnableAnimalNests
+                : DefaultEnableAnimalNests;
         public static bool WaterHabitatBehavior =>
             Settings is ZoologyModSettings s
                 ? !s.DisableAllRuntimePatches && s.EnableWaterHabitatBehavior
@@ -117,24 +130,24 @@ namespace ZoologyMod
             Settings is ZoologyModSettings s
                 ? !s.DisableAllRuntimePatches && s.EnableWinterDormancy
                 : DefaultEnableWinterDormancy;
-        public static bool FamilyDens => AdvancedReproduction && AdvancedThreatAvoidance;
+        public static bool FamilyDens => AdvancedReproduction && AdvancedThreatAvoidance && AnimalBurrows;
         public static bool IsTamedAnimal(Pawn pawn) =>
             pawn?.Faction == Faction.OfPlayer && pawn.RaceProps?.Animal == true;
         public static bool TamedWinterDormancy => WinterDormancy
             && (Settings?.AllowTamedAnimalWinterDormancy ?? DefaultAllowTamedAnimalWinterDormancy);
-        public static bool TamedNestBuilding => AdvancedReproduction
+        public static bool TamedNestBuilding => AdvancedReproduction && AnimalNests
             && (Settings?.AllowTamedAnimalNests ?? DefaultAllowTamedAnimalNests);
         public static bool TamedBurrowDigging => AdvancedThreatAvoidance
-            && (Settings?.AllowTamedAnimalBurrows ?? DefaultAllowTamedAnimalBurrows);
+            && AnimalBurrows && (Settings?.AllowTamedAnimalBurrows ?? DefaultAllowTamedAnimalBurrows);
         public static bool TamedFamilyDenBuilding => FamilyDens
             && (Settings?.AllowTamedAnimalFamilyDens ?? DefaultAllowTamedAnimalFamilyDens);
 
         internal static bool OrdinaryBurrowAllowed(Pawn pawn) => pawn != null
-            && AdvancedThreatAvoidance && (!IsTamedAnimal(pawn) || TamedBurrowDigging);
+            && AnimalBurrows && AdvancedThreatAvoidance && (!IsTamedAnimal(pawn) || TamedBurrowDigging);
         internal static bool FamilyDenAllowed(Pawn mother) => mother != null
             && FamilyDens && (!IsTamedAnimal(mother) || TamedFamilyDenBuilding);
         internal static bool NestAllowed(Pawn pawn) => pawn != null
-            && AdvancedReproduction && (!IsTamedAnimal(pawn) || TamedNestBuilding);
+            && AdvancedReproduction && AnimalNests && (!IsTamedAnimal(pawn) || TamedNestBuilding);
 
         public static float SmallPetBodySizeThreshold => Settings?.SmallPetBodySizeThreshold ?? DefaultSmallPetBodySizeThreshold;
         public static float SafePredatorBodySizeThreshold => Settings?.SafePredatorBodySizeThreshold ?? DefaultSafePredatorBodySizeThreshold;

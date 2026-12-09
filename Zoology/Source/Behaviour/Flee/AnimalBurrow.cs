@@ -594,7 +594,7 @@ namespace ZoologyMod
         private bool CanEnter(Pawn pawn, bool allowCapture, out bool capture)
         {
             capture = false;
-            if (!Spawned || pawn?.Spawned != true || pawn.Map != Map || pawn.Dead
+            if (!ModConstants.AnimalBurrows || !Spawned || pawn?.Spawned != true || pawn.Map != Map || pawn.Dead
                 || ReentryBlocked(pawn) || Contains(pawn)
                 || !OwnerAllows(pawn, allowCapture, out capture))
                 return false;
@@ -1084,6 +1084,7 @@ namespace ZoologyMod
                 if (innerContainer[i] is Pawn occupant
                     && !occupant.Dead && !occupant.Destroyed)
                 {
+                    AnimalWinterDormancy.Wake(occupant);
                     innerContainer.Remove(occupant);
                     Find.WorldPawns.PassToWorld(
                         occupant, RimWorld.Planet.PawnDiscardDecideMode.KeepForever);
@@ -1095,8 +1096,8 @@ namespace ZoologyMod
     [HarmonyPatch(typeof(Hediff_Pregnant), nameof(Hediff_Pregnant.DoBirthSpawn))]
     internal static class Patch_BurrowBirthSite
     {
-        private static bool Prepare() => ModConstants.AdvancedThreatAvoidance
-            || ModConstants.WinterDormancy;
+        private static bool Prepare() => ModConstants.AnimalBurrows
+            && (ModConstants.AdvancedThreatAvoidance || ModConstants.WinterDormancy);
 
         private static void Prefix(Pawn __0)
         {

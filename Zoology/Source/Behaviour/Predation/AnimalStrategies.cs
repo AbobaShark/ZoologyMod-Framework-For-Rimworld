@@ -284,8 +284,8 @@ namespace ZoologyMod
             if (index != null && AnimalDefense.CanUseShelter(prey))
             {
                 float nearest = float.MaxValue;
-                bool climber = DefModExtensionCache<ModExtension_TreeClimber>.Has(prey);
-                bool burrower = DefModExtensionCache<ModExtension_Burrower>.Has(prey);
+                bool climber = ModConstants.TreeClimbing && DefModExtensionCache<ModExtension_TreeClimber>.Has(prey);
+                bool burrower = ModConstants.AnimalBurrows && DefModExtensionCache<ModExtension_Burrower>.Has(prey);
                 if (climber || burrower)
                     foreach (Thing refuge in index.Nearby(prey.Position, 12))
                     {

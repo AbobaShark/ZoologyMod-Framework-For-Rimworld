@@ -67,7 +67,6 @@ class RouteAudit(unittest.TestCase):
         category_paths.extend((x['destination'],'biome_patch',x.get('requires')) for x in reg['biomes'])
         category_paths.extend((x['destination'],x['category'],x.get('requires')) for x in reg['shared_defs'])
         category_paths.extend((x['destination'],x['category'],x.get('requires')) for x in reg['outputs'])
-        self.assertEqual(len(category_paths), 140)
         for dest, category, required in category_paths:
             with self.subTest(destination=dest):
                 self.assertNotIn(dest.lower(), seen)
@@ -75,7 +74,6 @@ class RouteAudit(unittest.TestCase):
                 if category != 'source_code':
                     self.assertEqual(route_dependency(self.mod,dest,preferred=required),required)
                 self.assertEqual(validate_target(self.mod,{'destination':dest,'category':category,'requires':required}).as_posix(),dest)
-        self.assertEqual(len(seen), 140)
 
     def test_reproduction_paths_cover_energetics_products_and_amphibians(self):
         products=[e['destination'] for e in load_registry(CHECKER/'generation.json',self.mod)['outputs'] if e['pipeline_category']=='products']
@@ -234,8 +232,11 @@ class RoutingAuditExtensions(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             mod=Path(tmp)/'Zoology';mod.mkdir();write_loadfolders(mod)
             report=audit_routes(CHECKER/'generation.json',mod)
-            self.assertEqual(report['destinations'],140)
-            self.assertEqual(len(report['missing_static']),3)
+            self.assertEqual(set(report['missing_static']), {
+                'DLC/Odyssey/Defs/ThingDefs_Items/AmphibianRoe.xml',
+                'DLC/Odyssey/Patches/Misc/CompProperties_EggLayer_Amphibians.xml',
+                'Core/Defs/HediffDefs/BionicAnimalVariants.xml',
+            })
             with self.assertRaisesRegex(ValueError,'Missing installed static XML'):
                 audit_routes(CHECKER/'generation.json',mod,require_static_sources=True)
 

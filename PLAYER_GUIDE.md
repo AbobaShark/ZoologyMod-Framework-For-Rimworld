@@ -226,7 +226,7 @@ Animals can use accessible burrows with suitable entrances and sufficient room. 
 
 An animal that moves particularly well in water may flee toward water instead of running away on land. Conversely, a land animal in water can seek a safer dry escape route. The relative movement abilities of the prey and its pursuer influence which escape route is useful.
 
-**Advanced threat avoidance** controls these specialized escapes. The predator-fleeing and human-fleeing options control which ordinary encounters provoke flight.
+**Advanced threat avoidance** controls these specialized escapes. Under **Other behavior**, **Tree climbing** controls tree refuge and sleeping in trees, and **Animal burrows and dens** controls underground shelters. The predator-fleeing and human-fleeing options control which ordinary encounters provoke flight.
 
 ### Fleeing from an active predator
 
@@ -703,7 +703,7 @@ The minimum Combat Power for defending young against humans and mechanoids also 
 
 ### Tree and ground nests
 
-With **Advanced reproductive behavior** enabled, nesting birds can prepare a natural nest before laying their eggs. The kind of nest follows the species' reproductive strategy and normal habitat. The **Allow tamed animals to build nests** setting controls whether player-owned birds create new nests; they can still use available nests and egg boxes.
+With **Advanced reproductive behavior** and **Natural bird nests** enabled, nesting birds can prepare a natural nest before laying their eggs. The kind of nest follows the species' reproductive strategy and normal habitat. **Allow tamed animals to build nests** controls nest building for player-owned birds. They can use available nests and egg boxes. Turning off **Natural bird nests** in **Physiology** removes existing nests and releases their eggs and chicks nearby. Birds use ordinary egg laying and egg boxes, and the egg protection setting still controls guarding and incubation of fertilized clutches.
 
 | Nesting strategy | Examples | Hatchling behavior |
 | --- | --- | --- |
@@ -734,7 +734,7 @@ Nests are natural structures. An undamaged, unused nest deteriorates over two ga
 
 Burrows and dens serve several purposes: resting, escaping from predators, raising dependent young and, for certain species, spending the winter underground.
 
-Ordinary refuge behavior requires **Advanced threat avoidance**. Family denning requires both **Advanced threat avoidance** and **Advanced reproductive behavior**. Winter denning has its own seasonal setting. The **Allow tamed animals to dig burrows** and **Allow tamed animals to build family dens** settings independently control new shelters constructed by player-owned animals. Existing compatible shelters remain available.
+Ordinary burrow use requires **Advanced threat avoidance**. Family denning also requires **Advanced reproductive behavior**. Winter denning has its own seasonal setting. **Animal burrows and dens** controls all three. Turning it off removes existing underground shelters and releases their occupants. The separate tamed-animal settings control which shelters player-owned animals can build and use.
 
 #### Creating and sharing a shelter
 
@@ -1291,6 +1291,7 @@ The scavenger species editor also exposes allowVeryRotten.
 | Sexual dimorphism | On | Male/female adult endpoints for configured species. Independent of growth. |
 | Automatic juvenile sprite scaling | On | Mass-based baby/juvenile graphic sizes. |
 | Advanced reproductive behavior | On | Seasonal breeding, reproductive food requirements, bird nests, marsupial pouches and aquatic amphibian development. Family dens also require advanced threat avoidance. |
+| Natural bird nests | On | Tree and ground nests. Turning it off releases their eggs and chicks. Egg protection and incubation have their own setting. |
 | Realistic reproductive durations in captivity | Off | Calendar-based pregnancy, diapause and incubation, and biological daily laying rates for captive birds. Requires advanced reproductive behavior. |
 | Realistic offspring counts | Off | Biological litter and clutch sizes for new pregnancies and clutches in wild and owned animals. Requires advanced reproductive behavior. |
 | Enable mammal lactation | On | Mammal species are configurable. |
@@ -1330,8 +1331,10 @@ Turning mammal lactation off suspends handler baby feeding (without clearing its
 | Expanded pet bonding | On in default bonding mode | See bonding modes above. |
 | Expanded all-animal bonding | Off in default bonding mode | Broader bonding scope. |
 | Advanced threat avoidance | On | Tree, burrow and water refuges from credible threats; family dens additionally require advanced reproduction. |
+| Tree climbing | On | Tree refuge and sleeping in trees. Requires advanced threat avoidance. |
+| Animal burrows and dens | On | Ordinary burrows, family dens and winter shelters. Turning it off removes existing underground shelters. |
 | Water habitat behavior | On | Idle search for suitable water or dry land, independent of threat-driven fleeing. |
-| Winter dormancy | On | Seasonal dormancy and winter dens for configured wild species, independent of threat avoidance. |
+| Winter dormancy | On | Seasonal dormancy for configured species. Requires animal burrows and dens. |
 | Custom flee danger | On | Enables home-map race base-BodySize safety thresholds. |
 | Safe predator BodySize | 0.7 | UI slider 0-30. |
 | Safe non-predator BodySize | 3.0 | UI slider 0-30. |

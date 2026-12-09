@@ -40,7 +40,7 @@ namespace ZoologyMod
         }
 
         internal static bool CanRaidNests(Pawn pawn) =>
-            ModConstants.AdvancedReproduction && pawn?.RaceProps?.Animal == true
+            ModConstants.AnimalNests && ModConstants.AdvancedReproduction && pawn?.RaceProps?.Animal == true
             && (pawn.RaceProps.predator || EggEatingRaces.GetOrAdd(pawn.def, EatsAnyEgg));
 
         internal static bool UsesUnifiedShelterFood(Pawn pawn) =>
@@ -68,7 +68,7 @@ namespace ZoologyMod
 
         internal static Pawn FindPrey(Pawn predator, Building_AnimalBurrow burrow)
         {
-            if (burrow == null) return null;
+            if (!ModConstants.AnimalBurrows || burrow == null) return null;
             for (int i = 0; i < burrow.ContentsCount; i++)
             {
                 Pawn occupant = burrow.PawnAt(i);
@@ -214,7 +214,7 @@ namespace ZoologyMod
             selectedScore = float.NegativeInfinity;
             bool unified = AnimalBurrowHunt.UsesUnifiedShelterFood(pawn);
             bool refugeEnabled = ModConstants.AdvancedThreatAvoidance;
-            bool nestsEnabled = ModConstants.AdvancedReproduction;
+            bool nestsEnabled = ModConstants.AnimalNests && ModConstants.AdvancedReproduction;
             if (!refugeEnabled && !nestsEnabled) return null;
             if (pawn?.Spawned != true || pawn.Downed || pawn.InMentalState
                 || (!wholeMap && pawn.needs?.food?.CurLevelPercentage >= 0.3f)
