@@ -434,9 +434,11 @@ namespace ZoologyMod
                 || !ModConstants.FamilyDenAllowed(mother)
                 || !AnimalLactationUtility.CanMotherFeed(mother))
                 return false;
+            bool canHydrate = DubsBadHygieneCompatibility.CanSupplyWater(mother);
             for (int i = 0; i < innerContainer.Count; i++)
                 if (innerContainer[i] is Pawn infant && InfantOf(infant, mother)
-                    && infant.needs?.food?.CurLevelPercentage < 0.55f)
+                    && (infant.needs?.food?.CurLevelPercentage < 0.55f
+                        || canHydrate && DubsBadHygieneCompatibility.IsThirsty(infant)))
                     return true;
             return false;
         }
@@ -450,23 +452,46 @@ namespace ZoologyMod
         internal bool CanNurseAtEntrance(Pawn mother, Pawn infant) =>
             InfantOf(infant, mother) && Contains(infant) && IsNursingAtEntrance(mother);
 
-        internal bool FeedYoung(Pawn mother, int elapsedTicks)
+        internal bool FeedYoung(Pawn mother, int elapsedTicks, ref List<Pawn> nutritionRecipients)
         {
             if (!IsNursingAtEntrance(mother)
                 || !ModConstants.FamilyDenAllowed(mother)
                 || !AnimalLactationUtility.CanMotherFeed(mother))
                 return false;
 
+            bool independentNeeds = DubsBadHygieneCompatibility.Active;
+            if (independentNeeds && nutritionRecipients == null)
+            {
+                // Capture nutritional intent once so hungry infants can finish
+                // nursing after their food level crosses the job's start threshold.
+                nutritionRecipients = new List<Pawn>();
+                bool hungryYoung = false;
+                for (int i = 0; i < innerContainer.Count; i++)
+                {
+                    if (innerContainer[i] is not Pawn infant || !InfantOf(infant, mother)
+                        || infant.needs?.food is not Need_Food food) continue;
+                    hungryYoung |= food.CurLevelPercentage < 0.55f;
+                    if (DubsBadHygieneCompatibility.ShouldFeedNutrition(infant, 0.55f))
+                        nutritionRecipients.Add(infant);
+                }
+                if (!hungryYoung) nutritionRecipients.Clear();
+            }
+
             bool continueFeeding = false;
             for (int i = 0; i < innerContainer.Count; i++)
-                if (innerContainer[i] is Pawn infant && InfantOf(infant, mother)
-                    && infant.needs?.food is Need_Food food && food.CurLevelPercentage < 0.99f)
-                {
-                    float before = food.CurLevel;
-                    AnimalLactationUtility.SuckleFromLactatingPawn(infant, mother, elapsedTicks);
-                    if (food.CurLevel > before && food.CurLevelPercentage < 0.99f)
-                        continueFeeding = true;
-                }
+            {
+                if (innerContainer[i] is not Pawn infant || !InfantOf(infant, mother)
+                    || infant.needs?.food is not Need_Food food) continue;
+                bool feedNutrition = food.CurLevelPercentage < 0.99f
+                    && (!independentNeeds || nutritionRecipients.Contains(infant));
+                if (!feedNutrition && !(DubsBadHygieneCompatibility.IsThirsty(infant)
+                    && DubsBadHygieneCompatibility.CanSupplyWater(mother))) continue;
+
+                float before = food.CurLevel;
+                AnimalLactationUtility.SuckleFromLactatingPawn(infant, mother, elapsedTicks, feedNutrition);
+                if (food.CurLevel > before && food.CurLevelPercentage < 0.99f)
+                    continueFeeding = true;
+            }
             return continueFeeding && AnimalLactationUtility.CanMotherFeed(mother);
         }
 
@@ -966,8 +991,11 @@ namespace ZoologyMod
                 // A held infant may suckle a mother sharing the refuge.
                 // A mother outside feeds only through her active nursing job.
                 if (motherPresent && !mom.Spawned && Contains(mom)
-                    && before < 0.7f && AnimalLactationUtility.CanMotherFeed(mom))
-                    AnimalLactationUtility.SuckleFromLactatingPawn(infant, mom, 250);
+                    && (before < 0.7f || DubsBadHygieneCompatibility.IsThirsty(infant)
+                        && DubsBadHygieneCompatibility.CanSupplyWater(mom))
+                    && AnimalLactationUtility.CanMotherFeed(mom))
+                    AnimalLactationUtility.SuckleFromLactatingPawn(infant, mom, 250,
+                        before < 0.7f);
 
                 float after = infant.needs?.food?.CurLevelPercentage ?? 1f;
                 if (!motherPresent || after < Settings.hungerExitThreshold && after <= before

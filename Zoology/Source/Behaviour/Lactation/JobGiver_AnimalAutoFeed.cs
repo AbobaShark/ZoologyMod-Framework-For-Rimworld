@@ -91,12 +91,7 @@ namespace ZoologyMod
             {
                 Pawn p = pawns[i];
                 if (p == null || p.Dead || p.Destroyed || !p.Spawned) continue;
-                if (!p.IsMammal()) continue;
-                if (!AnimalLactationUtility.IsAnimalBabyLifeStage(p.ageTracker?.CurLifeStage)) continue;
-                if (p.InMentalState) continue;
-
-                var foodNeed = p.needs?.food;
-                if (foodNeed == null || foodNeed.CurLevelPercentage >= AnimalLactationUtility.feedingThreshold) continue;
+                if (!AnimalLactationUtility.ChildWantsSuckle(p)) continue;
 
                 candidates.Add(p);
             }
@@ -130,17 +125,11 @@ namespace ZoologyMod
 
                 if (!AnimalLactationUtility.IsCrossBreedCompatible(mom, p)) continue;
 
-                if (!p.IsMammal()) continue;
+                if (!AnimalLactationUtility.ChildWantsSuckle(p)) continue;
+                var foodNeed = p.needs.food;
 
-                var curStage = p.ageTracker?.CurLifeStage;
-                if (!AnimalLactationUtility.IsAnimalBabyLifeStage(curStage)) continue;
-
-                if (p.InMentalState) continue;
-
-                var foodNeed = p.needs?.food;
-                if (foodNeed == null || foodNeed.CurLevelPercentage >= AnimalLactationUtility.feedingThreshold) continue;
-
-                float foodPerc = foodNeed.CurLevelPercentage;
+                float foodPerc = Mathf.Min(foodNeed.CurLevelPercentage,
+                    DubsBadHygieneCompatibility.Urgency(p));
                 float distSqr = (p.Position - momPosition).LengthHorizontalSquared;
                 const float eps = 1e-6f;
                 bool candidateEmpty = foodPerc <= eps;
@@ -157,7 +146,7 @@ namespace ZoologyMod
                 if (!mom.CanReach(p, PathEndMode.Touch, Danger.Deadly, false, false, TraverseMode.ByPawn)) continue;
 
                 int malStage = 0;
-                if (candidateEmpty)
+                if (foodNeed.CurLevelPercentage <= eps)
                 {
                     try
                     {

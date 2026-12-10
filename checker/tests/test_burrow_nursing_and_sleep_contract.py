@@ -25,7 +25,7 @@ class BurrowNursingAndSleepContracts(unittest.TestCase):
         burrow = read("Flee/AnimalBurrow.cs")
         self.assertIn("mother.Position.AdjacentTo8WayOrInside(this)", burrow)
         self.assertIn("feeding.IsNursingAt(this)", burrow)
-        self.assertIn("SuckleFromLactatingPawn(infant, mother, elapsedTicks)", burrow)
+        self.assertIn("SuckleFromLactatingPawn(infant, mother, elapsedTicks, feedNutrition)", burrow)
         self.assertNotIn("SuckleFromLactatingPawn(infant, mother, 2500)", burrow)
         driver = read("Childcare/AnimalNursery.cs").split(
             "class JobDriver_FeedNurseryYoung", 1)[1].split(
@@ -33,7 +33,7 @@ class BurrowNursingAndSleepContracts(unittest.TestCase):
         self.assertIn("CurToilIndex == 1 && OnLastToil", driver)
         self.assertIn("Toils_General.Wait(AnimalLactationUtility.FullFeedSessionTicks", driver)
         self.assertIn("ticksLeftThisToil % NursingStepTicks != 0", driver)
-        self.assertIn("burrow.FeedYoung(pawn, NursingStepTicks)", driver)
+        self.assertIn("burrow.FeedYoung(pawn, NursingStepTicks, ref nutritionRecipients)", driver)
         self.assertIn("FailOnCannotTouch(TargetIndex.A, PathEndMode.Touch)", driver)
         self.assertIn("nest.FeedYoung(pawn)", driver)
 

@@ -80,6 +80,59 @@ namespace ZoologyMod
         }
     }
 
+    public sealed class Alert_BarnAnimalsDehydrated : Alert
+    {
+        private readonly List<Pawn> dehydrated = new List<Pawn>();
+        private int lastTick = -1;
+        private Game cachedGame;
+
+        public Alert_BarnAnimalsDehydrated()
+        {
+            defaultLabel = "Zoology_BarnAnimalsDehydrated".Translate();
+            defaultPriority = AlertPriority.High;
+        }
+
+        private List<Pawn> FindDehydrated()
+        {
+            if (!Building_AnimalBarn.Enabled || !DubsBadHygieneCompatibility.Active)
+            {
+                dehydrated.Clear();
+                lastTick = -1;
+                return dehydrated;
+            }
+
+            int now = GenTicks.TicksGame;
+            if (cachedGame == Current.Game && lastTick >= 0
+                && now >= lastTick && now - lastTick < 250) return dehydrated;
+            cachedGame = Current.Game;
+            lastTick = now;
+            dehydrated.Clear();
+
+            foreach (Map map in Find.Maps)
+            {
+                if (!map.IsPlayerHome) continue;
+                foreach (Building_AnimalBarn barn in AnimalBarnUtility.BarnsOnMap(map))
+                    foreach (Pawn animal in barn.Animals)
+                    {
+                        Need need = DubsBadHygieneCompatibility.Thirst(animal);
+                        if (need != null && need.CurLevel <= 0f)
+                            dehydrated.Add(animal);
+                    }
+            }
+            return dehydrated;
+        }
+
+        public override AlertReport GetReport() => AlertReport.CulpritsAre(FindDehydrated());
+
+        public override TaggedString GetExplanation()
+        {
+            var names = new StringBuilder();
+            foreach (Pawn animal in FindDehydrated())
+                names.Append("  - ").Append(animal.LabelShortCap).AppendLine();
+            return "Zoology_BarnAnimalsDehydratedDesc".Translate(names.ToString().TrimEnd());
+        }
+    }
+
     // Vanilla's starvation alert normally discovers only spawned or world
     // animals. Add the actual contained Pawns to the very same vanilla list.
     // This preserves vanilla timing, label, explanation and culprit selection.
