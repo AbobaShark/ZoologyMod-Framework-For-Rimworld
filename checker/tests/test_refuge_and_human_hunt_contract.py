@@ -20,7 +20,7 @@ class RefugeAndHumanHuntContracts(unittest.TestCase):
         self.assertIn("float size = MatureBodyUnits(builder)", burrow)
         self.assertIn("ZoologySexAdultProfiles.GetForStage(pawn.def, i, pawn.gender)", burrow)
         refuges = read("Behaviour/Flee/AnimalRefuges.cs")
-        self.assertIn("familiarOnly: wantsSleep", refuges)
+        self.assertIn("HasPotentialBurrow(pawn, Danger.None, familiarOnly: false)", refuges)
         self.assertIn("CanReuseEventually(pawn, size)", refuges)
         self.assertIn("job.count == (int)AnimalShelterDigPurpose.FamilyDen", refuges)
 
@@ -99,16 +99,20 @@ class RefugeAndHumanHuntContracts(unittest.TestCase):
         finish = section(opening, "Thing target = TargetA.Thing;", "\n        }\n    }")
         self.assertIn("AnimalBurrowHunt.Open(pawn, target);", finish)
         self.assertIn("if (target.Spawned && target is not Building_AnimalBurrow)", finish)
+        self.assertIn("target.Map.designationManager.TryRemoveDesignationOn(", finish)
         self.assertNotIn("RemoveDesignation(designation)", finish)
         burrow = read("Behaviour/Flee/AnimalBurrow.cs")
-        self.assertIn("if (Spawned && innerContainer.Count == 0)", burrow)
+        excavation = section(burrow, "public void Excavate(", "public override void ExposeData()")
+        after_drop = excavation.split("if (!Drop(content)) continue;", 1)[1]
+        self.assertRegex(after_drop, r"if \(!Spawned\) return;\s*"
+                         r"if \(innerContainer.Count == 0\)\s*\{\s*Destroy\(DestroyMode.Vanish\);")
 
     def test_family_den_switch_preserves_independent_winter_dormancy(self):
         burrow = read("Behaviour/Flee/AnimalBurrow.cs")
         remain = section(burrow, "private bool CanRemain(Pawn pawn)", "public bool Contains(Pawn pawn)")
         self.assertIn("AnimalWinterDormancy.IsDormant(pawn)", remain)
         self.assertNotIn("Drop(familyMother);", burrow)
-        self.assertIn("OwnInfant(pawn) && ModConstants.FamilyDenAllowed(pawn)", burrow)
+        self.assertIn("ModConstants.FamilyDenAllowed(mother) && ModConstants.FamilyDenAllowed(pawn)", remain)
         self.assertIn("!ModConstants.FamilyDenAllowed(baby)", burrow)
 
     def test_human_pack_recruitment_respects_current_vanilla_eligibility(self):

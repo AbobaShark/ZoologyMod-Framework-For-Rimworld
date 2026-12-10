@@ -12,6 +12,8 @@ namespace ZoologyMod
     [HarmonyPatch(typeof(PawnRenderer), nameof(PawnRenderer.DynamicDrawPhaseAt))]
     internal static class Patch_TreeRenderAltitude
     {
+        private static bool Prepare() => ModConstants.TreeClimbing;
+
         static void Prefix(Pawn ___pawn, ref Vector3 drawLoc)
         {
             if (AnimalDefense.IsInTree(___pawn))
@@ -22,8 +24,8 @@ namespace ZoologyMod
     [HarmonyPatch(typeof(Pawn), nameof(Pawn.DrawGUIOverlay))]
     internal static class Patch_TreeHeightArrow
     {
-        private static bool Prepare() => ZoologyMod.Settings?.ShowTreeClimbingIndicator
-            ?? ModConstants.DefaultShowTreeClimbingIndicator;
+        private static bool Prepare() => ModConstants.TreeClimbing
+            && (ModConstants.Settings?.ShowTreeClimbingIndicator ?? ModConstants.DefaultShowTreeClimbingIndicator);
 
         static void Postfix(Pawn __instance)
         {
@@ -42,6 +44,8 @@ namespace ZoologyMod
     [HarmonyPatch(typeof(FloatMenuUtility), nameof(FloatMenuUtility.GetMeleeAttackAction))]
     internal static class Patch_TreeMeleeMenu
     {
+        private static bool Prepare() => ModConstants.TreeClimbing;
+
         [HarmonyPriority(Priority.Last)]
         static void Postfix(Pawn pawn, LocalTargetInfo target, ref string failStr, ref Action __result)
         {
@@ -54,6 +58,8 @@ namespace ZoologyMod
     [HarmonyPatch(typeof(Pawn_JobTracker), nameof(Pawn_JobTracker.TryTakeOrderedJob))]
     internal static class Patch_TreeMeleeOrder
     {
+        private static bool Prepare() => ModConstants.TreeClimbing;
+
         static bool Prefix(Pawn ___pawn, Job job, ref bool __result)
         {
             if (!AnimalDefense.IsMeleeJob(job) || !AnimalDefense.BlocksMelee(___pawn, job.targetA.Pawn)) return true;
@@ -66,6 +72,8 @@ namespace ZoologyMod
     [HarmonyPatch(typeof(Pawn_JobTracker), nameof(Pawn_JobTracker.StartJob))]
     internal static class Patch_TreeMeleeJobStart
     {
+        private static bool Prepare() => ModConstants.TreeClimbing;
+
         [HarmonyPriority(Priority.First)]
         static void Prefix(Pawn ___pawn, ref Job newJob)
         {
@@ -79,6 +87,8 @@ namespace ZoologyMod
     [HarmonyPatch]
     internal static class Patch_TreeMeleeContact
     {
+        private static bool Prepare() => ModConstants.TreeClimbing;
+
         static IEnumerable<MethodBase> TargetMethods()
         {
             yield return AccessTools.Method(typeof(Verb_MeleeAttack), "TryCastShot");
@@ -98,6 +108,8 @@ namespace ZoologyMod
         new[] { typeof(TargetIndex), typeof(TargetIndex), typeof(Action) })]
     internal static class Patch_TreeMeleeFollow
     {
+        private static bool Prepare() => ModConstants.TreeClimbing;
+
         static void Postfix(Toil __result, TargetIndex targetInd)
         {
             // Covers already running melee toils, including protection jobs and modded users.

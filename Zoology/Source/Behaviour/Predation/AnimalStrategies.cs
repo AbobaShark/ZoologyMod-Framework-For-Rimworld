@@ -47,10 +47,12 @@ namespace ZoologyMod
         public Pawn environmentThreat;
         public bool chosenWater;
         public IntVec3 environmentTarget = IntVec3.Invalid;
-        public int environmentUntil, nextDefensePlan, nextRestPlan, nextDigPlan;
+        public int environmentUntil, nextDefensePlan, nextDigPlan;
         public Thing shelter;
         public Building_AnimalNursery nursery; // Legacy nests and pre-refactor dens only.
         public Building_AnimalBurrow familyBurrow;
+        public Building_AnimalBurrow homeBurrow;
+        public Pawn burrowBuilder;
         public Pawn offspringProtectionFather;
         public int nextNurseryPlan, nextRoeFertilizationPlan;
         public bool inWinterDormancy;
@@ -82,6 +84,8 @@ namespace ZoologyMod
             familiarBurrows ??= new List<Building_AnimalBurrow>();
             familiarBurrows.RemoveAll(b => b == null || b.Destroyed);
             if (familyBurrow?.Destroyed == true) familyBurrow = null;
+            if (homeBurrow?.Destroyed == true) homeBurrow = null;
+            if (burrowBuilder?.Dead == true || burrowBuilder?.Destroyed == true) burrowBuilder = null;
             if (shelter?.Destroyed == true) shelter = null;
         }
 
@@ -104,6 +108,8 @@ namespace ZoologyMod
             Scribe_References.Look(ref shelter, "defenseShelter");
             Scribe_References.Look(ref nursery, "animalNursery");
             Scribe_References.Look(ref familyBurrow, "zoologyFamilyBurrow");
+            Scribe_References.Look(ref homeBurrow, "zoologyHomeBurrow");
+            Scribe_References.Look(ref burrowBuilder, "zoologyBurrowBuilder");
             Scribe_References.Look(ref offspringProtectionFather, "zoologyOffspringProtectionFather");
             Scribe_Values.Look(ref inWinterDormancy, "inWinterDormancy");
             Scribe_Values.Look(ref embryonicDiapauseUntil, "embryonicDiapauseUntil");
@@ -278,8 +284,8 @@ namespace ZoologyMod
             if (index != null && AnimalDefense.CanUseShelter(prey))
             {
                 float nearest = float.MaxValue;
-                bool climber = DefModExtensionCache<ModExtension_TreeClimber>.Has(prey);
-                bool burrower = DefModExtensionCache<ModExtension_Burrower>.Has(prey);
+                bool climber = ModConstants.TreeClimbing && DefModExtensionCache<ModExtension_TreeClimber>.Has(prey);
+                bool burrower = ModConstants.AnimalBurrows && DefModExtensionCache<ModExtension_Burrower>.Has(prey);
                 if (climber || burrower)
                     foreach (Thing refuge in index.Nearby(prey.Position, 12))
                     {

@@ -14,6 +14,8 @@ namespace ZoologyMod
         private const string RuntimeHarmonyId = "com.abobashark.zoology.bionic";
         private static bool runtimeAttributePatchesApplied;
         private static bool runtimeWasDisabled;
+        private static bool burrowsWereEnabled = ModConstants.DefaultEnableAnimalBurrows;
+        private static bool nestsWereEnabled = ModConstants.DefaultEnableAnimalNests;
         private static SimpleCurve originalMeatCurve;
         private static bool linearMeatApplied;
 
@@ -91,6 +93,14 @@ namespace ZoologyMod
 
             PetPlayUtility.SyncJoyGiverDefAvailability(settings);
             CompAnimalPouch.ReleaseDisabledCaravanPouches();
+
+            bool removeBurrows = burrowsWereEnabled && !settings.EnableAnimalBurrows;
+            bool removeNests = nestsWereEnabled && !settings.EnableAnimalNests;
+            if ((removeBurrows || removeNests) && Current.Game?.Maps != null)
+                foreach (Map map in Current.Game.Maps)
+                    AnimalRefugeMapComponent.RemoveDisabledShelters(map, removeBurrows, removeNests);
+            burrowsWereEnabled = settings.EnableAnimalBurrows;
+            nestsWereEnabled = settings.EnableAnimalNests;
 
             if (forceRebuild)
             {

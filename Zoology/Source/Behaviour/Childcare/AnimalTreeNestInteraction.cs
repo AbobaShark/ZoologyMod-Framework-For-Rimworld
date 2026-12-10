@@ -13,6 +13,7 @@ namespace ZoologyMod
     [HarmonyPatch(typeof(GenSpawn), nameof(GenSpawn.SpawningWipes))]
     internal static class Patch_AnimalTreeNestPreserveTree
     {
+        // Saved nests respawn before map initialization removes disabled shelters.
         private static bool Prefix(BuildableDef newEntDef, BuildableDef oldEntDef,
             ref bool __result)
         {
@@ -37,6 +38,8 @@ namespace ZoologyMod
     [HarmonyPatch]
     internal static class Patch_AnimalTreeNestSelection
     {
+        private static bool Prepare() => ModConstants.AnimalNests;
+
         private static IEnumerable<MethodBase> TargetMethods()
         {
             foreach (MethodInfo method in typeof(GenUI).GetMethods(

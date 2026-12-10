@@ -85,14 +85,15 @@ class AnimalRefugeVisualContracts(unittest.TestCase):
         self.assertIn("new Designation(thing, AnimalRefugeOpeningDefOf.Zoology_OpenRefuge)", opening)
         self.assertIn("SpawnedDesignationsOfDef(", opening)
         self.assertIn("AnimalBurrowHunt.Open(pawn, target)", opening)
-        self.assertIn("designationManager.RemoveDesignation(designation)", opening)
+        self.assertIn("var manager = thing.Map.designationManager;", opening)
+        self.assertIn("if (designation != null) manager.RemoveDesignation(designation);", opening)
         self.assertEqual(burrow.count("AnimalRefugeOpening.Command(this)"), 1)
         self.assertEqual(nest.count("AnimalRefugeOpening.Command(this)"), 1)
         self.assertIn("if (Spawned && !TreeNest)", nest)
         self.assertNotIn("ChooseOpener", burrow)
         tree_access = nest.split("internal bool PredatorCanOpen(", 1)[1].split("internal void OpenBy(", 1)[0]
         self.assertIn("predator.RaceProps.Animal", tree_access)
-        self.assertIn("AnimalDefense.CanClimbTree(predator, anchorTree)", tree_access)
+        self.assertIn("AnimalDefense.CanReachCanopy(predator, anchorTree)", tree_access)
 
     def test_existing_burrows_are_reused_before_excavation(self):
         refuges = (BEHAVIOUR / "Flee/AnimalRefuges.cs").read_text(encoding="utf-8")
@@ -101,7 +102,7 @@ class AnimalRefugeVisualContracts(unittest.TestCase):
         search = refuges.split("internal Building_AnimalBurrow FindReusableBurrow", 1)[1].split("public bool TryPlan", 1)[0]
         self.assertIn("state.familiarBurrows", search)
         self.assertIn("foreach (Building_AnimalBurrow den in Burrows)", search)
-        self.assertIn("den.CanHouseFamily(pawn) : den.Accepts(pawn)", search)
+        self.assertIn("den.CanHouseFamily(pawn) : den.CanEnter(pawn, allowCapture)", search)
         self.assertIn("pawn.CanReserveAndReach", search)
         self.assertIn("!den.IsForbidden(pawn)", search)
         winter_plan = winter.split("class JobGiver_AnimalWinterDormancy", 1)[1]
@@ -153,12 +154,29 @@ class AnimalRefugeVisualContracts(unittest.TestCase):
         self.assertIn("TamedFamilyDenBuilding => FamilyDens", constants)
         self.assertIn("FamilyDens => AdvancedReproduction && AdvancedThreatAvoidance", constants)
         self.assertIn("pawn?.Faction == Faction.OfPlayer", constants)
-        self.assertIn("!ModConstants.TamedNestBuilding", nursery)
-        self.assertIn("!ModConstants.TamedFamilyDenBuilding", nursery)
-        self.assertIn("!ModConstants.TamedBurrowDigging", refuges)
+        self.assertIn("AdvancedReproduction && AnimalNests && (!IsTamedAnimal(pawn) || TamedNestBuilding)", constants)
+        self.assertIn("!ModConstants.NestAllowed(pawn)", nursery)
+        self.assertIn("FamilyDens && (!IsTamedAnimal(mother) || TamedFamilyDenBuilding)", constants)
+        self.assertIn("!ModConstants.FamilyDenAllowed(pawn)", nursery)
+        self.assertIn("(!IsTamedAnimal(pawn) || TamedBurrowDigging)", constants)
+        self.assertIn("!ModConstants.OrdinaryBurrowAllowed(pawn)", refuges)
         self.assertIn("CanDigFor(pawn, job)", refuges)
         self.assertIn("ModConstants.TamedWinterDormancy", winter)
         self.assertIn("!AnimalWinterDormancy.FactionAllowed(pawn)", burrow)
+
+    def test_shelter_toggles_apply_to_runtime_and_saved_maps(self):
+        source = ROOT / "Zoology/Source"
+        settings = (source / "ZoologyModSettings.cs").read_text(encoding="utf-8")
+        index = (BEHAVIOUR / "Flee/AnimalRefuges.cs").read_text(encoding="utf-8")
+        sync = (source / "ZoologyModInt.cs").read_text(encoding="utf-8")
+        for flag in ("EnableTreeClimbing", "EnableAnimalBurrows", "EnableAnimalNests"):
+            with self.subTest(setting=flag):
+                self.assertIn(f'Scribe_Values.Look(ref {flag}, "{flag}", ModConstants.Default{flag})', settings)
+                self.assertIn(f"hash = hash * 31 + ({flag} ? 1 : 0);", settings)
+        self.assertIn("RemoveDisabledShelters(map, !settings.EnableAnimalBurrows, !settings.EnableAnimalNests)", index)
+        self.assertIn("RemoveDisabledShelters(map, removeBurrows, removeNests)", sync)
+        self.assertIn("ThingsInGroup(ThingRequestGroup.ThingHolder)", index)
+        self.assertIn("shelter.Destroy(DestroyMode.Vanish)", index)
 
     def test_nests_are_reused_before_building(self):
         nest = (BEHAVIOUR / "Childcare/AnimalNursery.cs").read_text(encoding="utf-8")

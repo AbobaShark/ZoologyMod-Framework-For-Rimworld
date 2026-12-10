@@ -798,12 +798,7 @@ namespace ZoologyMod
                     Building_AnimalBurrow burrow =
                         ThingOwnerUtility.GetAnyParent<Building_AnimalBurrow>(pup);
                     canNurse = burrow != null
-                        && (burrow.Contains(mom)
-                            // The mother may nurse her own held babies from
-                            // outside, at the entrance, without being housed.
-                            || mom.Spawned && mom.Map == burrow.Map
-                                && burrow.IsFamilyDenFor(mom)
-                                && mom.Position.InHorDistOf(burrow.Position, 4f));
+                        && (burrow.Contains(mom) || burrow.CanNurseAtEntrance(mom, pup));
                 }
                 if (!canNurse)
                 {

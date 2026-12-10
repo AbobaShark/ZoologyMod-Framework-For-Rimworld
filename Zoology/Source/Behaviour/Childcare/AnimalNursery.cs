@@ -79,6 +79,7 @@ namespace ZoologyMod
             }
         }
         public bool Nest => AnimalOffspringShelter.IsNest(mode);
+        internal bool IsLegacyDen => mode == OffspringShelterMode.DEN;
         public bool HasYoung => young.Count > 0;
         public bool HasProtectedContents => HasYoung
             || this.TryGetComp<CompEggContainer>()?.ContainedThing != null;
@@ -120,12 +121,12 @@ namespace ZoologyMod
         // A tree nest's technical ground cell is not a route to its contents.
         internal bool PredatorCanOpen(Pawn predator)
         {
-            if (predator?.Spawned != true || predator.Map != Map || !Spawned
+            if (!ModConstants.AnimalNests || predator?.Spawned != true || predator.Map != Map || !Spawned
                 || !predator.RaceProps.Animal || this.IsForbidden(predator)) return false;
             if (TreeNest)
                 return anchorTree?.Spawned == true
                     && predator.RaceProps.Animal
-                    && AnimalDefense.CanClimbTree(predator, anchorTree);
+                    && AnimalDefense.CanReachCanopy(predator, anchorTree);
             return Nest;
         }
 
@@ -145,7 +146,11 @@ namespace ZoologyMod
             ThingOwner contents = holder?.GetDirectlyHeldThings();
             if (contents == null) return;
             for (int i = contents.Count - 1; i >= 0; i--)
-                contents.TryDrop(contents[i], Position, Map, ThingPlaceMode.Near, out _);
+            {
+                Thing egg = contents[i];
+                if (!contents.TryDrop(egg, Position, Map, ThingPlaceMode.Near, out _))
+                    GenSpawn.Spawn(egg, Position, Map);
+            }
         }
 
 
@@ -212,7 +217,7 @@ namespace ZoologyMod
 
         public bool TryReceiveBaby(Pawn baby, Thing hatchEgg = null)
         {
-            if (!Spawned || baby == null || baby.Dead || baby.Destroyed
+            if (!ModConstants.AnimalNests || !Spawned || baby == null || baby.Dead || baby.Destroyed
                 || !AnimalOffspringShelter.KeepsBaby(mode)
                 || !AnimalLifeStageUtility.IsAnimalInfantLifeStage(baby.ageTracker?.CurLifeStage)
                 || baby.holdingOwner != null || Contains(baby))
@@ -249,7 +254,7 @@ namespace ZoologyMod
         // Called from an animal's carry job, not from a remote child search.
         public bool TryReceiveCarriedBaby(Pawn carrier)
         {
-            if (!ModConstants.AdvancedReproduction) return false;
+            if (!ModConstants.AdvancedReproduction || !ModConstants.AnimalNests) return false;
             Pawn baby = carrier?.carryTracker?.CarriedThing as Pawn;
             if (baby == null || !OwnedBy(carrier) || !AnimalOffspringShelter.KeepsBaby(mode)
                 || baby.def != carrier.def
@@ -586,8 +591,7 @@ namespace ZoologyMod
         {
             result = IntVec3.Invalid;
             anchor = null;
-            if (pawn?.Map == null || !ModConstants.AdvancedReproduction
-                || (ModConstants.IsTamedAnimal(pawn) && !ModConstants.TamedNestBuilding))
+            if (pawn?.Map == null || !ModConstants.NestAllowed(pawn))
                 return false;
             AnimalRefugeMapComponent index = pawn.Map.GetComponent<AnimalRefugeMapComponent>();
             if (index == null || !index.TryPlan()) return false;
@@ -698,8 +702,11 @@ namespace ZoologyMod
                 return null;
             }
 
-            if (!ModConstants.FamilyDenAllowed(mother))
+            if (!ModConstants.FamilyDenAllowed(mother)
+                || Building_AnimalBurrow.HasPendingGroupWork(mother))
                 return null;
+            Building_AnimalBurrow expansion = index.FindGroupExpansion(mother);
+            if (expansion != null) return JobGiver_AnimalBurrow.ExpansionJob(expansion, false);
             ThingDef shelter = Building_AnimalBurrow.SelectDefFor(mother);
             foreach (IntVec3 cell in GenRadial.RadialCellsAround(mother.Position, 8f, true))
                 if (JobGiver_AnimalBurrow.Diggable(mother, cell, shelter)
@@ -712,7 +719,8 @@ namespace ZoologyMod
         {
             if (!ModConstants.AdvancedReproduction) return null;
             OffspringShelterMode mode = AnimalOffspringShelter.For(pawn?.def);
-            if (!AnimalOffspringShelter.IsNest(mode) && mode != OffspringShelterMode.DEN)
+            if (!AnimalOffspringShelter.IsNest(mode)
+                && (mode != OffspringShelterMode.DEN || !ModConstants.FamilyDenAllowed(pawn)))
                 return null;
             if (pawn?.Spawned != true || pawn.Dead || pawn.Downed || pawn.InMentalState
                 || pawn.gender != Gender.Female
@@ -774,8 +782,7 @@ namespace ZoologyMod
     {
         public override bool TryMakePreToilReservations(bool errorOnFailed)
         {
-            if (!ModConstants.AdvancedReproduction
-                || (ModConstants.IsTamedAnimal(pawn) && !ModConstants.TamedNestBuilding))
+            if (!ModConstants.NestAllowed(pawn))
                 return false;
             var index = Map?.GetComponent<AnimalRefugeMapComponent>();
             Plant tree = TargetB.Thing as Plant;
@@ -796,8 +803,7 @@ namespace ZoologyMod
             Map originalMap = Map;
             AddFinishAction(_ => originalMap?.GetComponent<AnimalRefugeMapComponent>()
                 .ReleaseNurserySite(TargetA.Cell, pawn));
-            this.FailOn(() => !ModConstants.AdvancedReproduction
-                || (ModConstants.IsTamedAnimal(pawn) && !ModConstants.TamedNestBuilding)
+            this.FailOn(() => !ModConstants.NestAllowed(pawn)
                 || pawn.Downed || pawn.InMentalState
                 || (TargetB.Thing is Plant anchor && (!anchor.Spawned || anchor.IsBurning())));
             // Tree tiles need not be Standable. The builder works from
@@ -809,8 +815,7 @@ namespace ZoologyMod
             yield return Toils_General.Wait(400);
             yield return Toils_General.Do(() =>
             {
-                if (!ModConstants.AdvancedReproduction
-                    || (ModConstants.IsTamedAnimal(pawn) && !ModConstants.TamedNestBuilding))
+                if (!ModConstants.NestAllowed(pawn))
                     return;
                 OffspringShelterMode mode = AnimalOffspringShelter.For(pawn.def);
                 Plant tree = TargetB.Thing as Plant;
@@ -883,6 +888,22 @@ namespace ZoologyMod
 
     public sealed class JobDriver_FeedNurseryYoung : JobDriver
     {
+        // Batch the ordinary per-tick milk transfer over elapsed nursing time.
+        private const int NursingStepTicks = 50;
+
+        private List<Pawn> nutritionRecipients;
+
+        public override void ExposeData()
+        {
+            base.ExposeData();
+            Scribe_Collections.Look(ref nutritionRecipients, "zoologyNutritionRecipients", LookMode.Reference);
+        }
+
+        internal bool IsNursingAt(Building_AnimalBurrow burrow) =>
+            pawn.CurJob == job && CurToilIndex == 1 && OnLastToil
+            && !asleep && TargetA.Thing == burrow && !pawn.Downed
+            && !pawn.InMentalState && !pawn.Dead;
+
         public override bool TryMakePreToilReservations(bool errorOnFailed) =>
             pawn.Reserve(TargetA, job, 1, -1, null, errorOnFailed);
 
@@ -890,13 +911,37 @@ namespace ZoologyMod
         {
             this.FailOnDespawnedOrNull(TargetIndex.A);
             this.FailOn(() => !ModConstants.AdvancedReproduction
-                || TargetA.Thing is Building_AnimalBurrow && !ModConstants.FamilyDenAllowed(pawn));
+                || TargetA.Thing is Building_AnimalBurrow && !ModConstants.FamilyDenAllowed(pawn)
+                || TargetA.Thing is Building_AnimalNursery && !ModConstants.AnimalNests);
             yield return Toils_Goto.GotoThing(TargetIndex.A, PathEndMode.Touch);
+
+            if (TargetA.Thing is Building_AnimalBurrow burrow)
+            {
+                Toil nurse = Toils_General.Wait(AnimalLactationUtility.FullFeedSessionTicks, TargetIndex.A)
+                    .FailOnCannotTouch(TargetIndex.A, PathEndMode.Touch)
+                    .WithProgressBarToilDelay(TargetIndex.A);
+                // DriverTick decrements the counter before executing tickAction.
+                // Never lets the final elapsed interval be transferred at zero.
+                nurse.defaultCompleteMode = ToilCompleteMode.Never;
+                nurse.tickAction = () =>
+                {
+                    if (ticksLeftThisToil < 0)
+                    {
+                        ReadyForNextToil();
+                        return;
+                    }
+                    if (ticksLeftThisToil % NursingStepTicks != 0) return;
+                    if (!burrow.FeedYoung(pawn, NursingStepTicks, ref nutritionRecipients)
+                        || ticksLeftThisToil == 0)
+                        ReadyForNextToil();
+                };
+                yield return nurse;
+                yield break;
+            }
+
             yield return Toils_General.Do(() =>
             {
-                if (TargetA.Thing is Building_AnimalBurrow burrow)
-                    burrow.FeedYoung(pawn);
-                else if (TargetA.Thing is Building_AnimalNursery nest)
+                if (TargetA.Thing is Building_AnimalNursery nest)
                     nest.FeedYoung(pawn);
             });
         }
@@ -908,24 +953,14 @@ namespace ZoologyMod
     [HarmonyPatch(typeof(JobGiver_LayEgg), "TryGiveJob")]
     internal static class Patch_LayEgg_UseAnimalNursery
     {
+        private static bool Prepare() => ModConstants.AdvancedReproduction && ModConstants.AnimalNests;
+
         private static bool Prefix(Pawn pawn, ref Job __result)
         {
-            if (!ModConstants.AdvancedReproduction) return true;
+            if (!ModConstants.NestAllowed(pawn)) return true;
             OffspringShelterMode mode = AnimalOffspringShelter.For(pawn?.def);
-            if (pawn?.TryGetComp<CompEggLayer>()?.CanLayNow != true)
-                return true;
-            if (mode == OffspringShelterMode.AQUATIC_CLUTCH)
-            {
-                AnimalRefugeMapComponent water = pawn.Map?.GetComponent<AnimalRefugeMapComponent>();
-                if (water != null && water.TryRandomWaterCell(pawn, pawn.Position, 14f,
-                        out IntVec3 waterCell))
-                {
-                    __result = JobMaker.MakeJob(AnimalEggLayingTerrain.JobDef, waterCell);
-                    return false;
-                }
-                return false; // No accessible water: never deposit aquatic roe on dry ground.
-            }
-            if (!AnimalOffspringShelter.IsNest(mode) || !ModConstants.NestAllowed(pawn))
+            if (!AnimalOffspringShelter.IsNest(mode)
+                || pawn.TryGetComp<CompEggLayer>()?.CanLayNow != true)
                 return true;
             // Colonist-owned birds use a suitable, available egg box first.
             // A nest is preferred, not mandatory: a fully developed egg
@@ -1011,6 +1046,8 @@ namespace ZoologyMod
     [HarmonyPatch(typeof(Thing), nameof(Thing.TakeDamage))]
     internal static class Patch_NurseryAttackDefense
     {
+        private static bool Prepare() => ModConstants.AnimalNests || ModConstants.AnimalBurrows;
+
         private static void Prefix(Thing __instance, DamageInfo dinfo)
         {
             if (dinfo.Amount <= 0f || dinfo.Instigator is not Pawn attacker) return;

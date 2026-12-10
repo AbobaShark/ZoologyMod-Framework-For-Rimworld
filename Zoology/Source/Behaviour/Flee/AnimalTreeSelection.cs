@@ -13,8 +13,7 @@ namespace ZoologyMod
         internal static Plant OccupiedTree(Pawn animal)
         {
             if (animal?.Spawned != true || animal.Dead || animal.Destroyed
-                || animal.jobs?.curDriver is not JobDriver_AnimalTreeRefuge driver
-                || !driver.AtHeight)
+                || !AnimalDefense.IsInTree(animal))
                 return null;
 
             Plant tree = animal.CurJob?.targetA.Thing as Plant;
@@ -54,6 +53,8 @@ namespace ZoologyMod
     [HarmonyPatch(typeof(Plant), nameof(Plant.GetGizmos))]
     internal static class Patch_Plant_AnimalTreeSelection
     {
+        private static bool Prepare() => ModConstants.TreeClimbing || ModConstants.AnimalNests;
+
         private static void Postfix(Plant __instance, ref IEnumerable<Gizmo> __result)
         {
             if (__instance?.Spawned != true || __instance.def.plant?.IsTree != true

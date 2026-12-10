@@ -54,7 +54,7 @@ class BurrowReentryContracts(unittest.TestCase):
         self.assertNotIn("CanReceiveInfant(", accept)
         self.assertIn("!ReentryBlocked(mother) && CanHouseFamilyCore(mother)", burrow)
         self.assertIn("!ReentryBlocked(baby) && CanShelterInfant(baby)", burrow)
-        self.assertIn("!OwnInfant(baby) || !CanReceiveInfant(baby)", burrow)
+        self.assertIn("!InfantOf(baby, carrier) || !CanReceiveInfant(baby)", burrow)
         nursery = read("Childcare/AnimalNursery.cs")
         self.assertIn("den.CanReceiveInfant(child)", nursery)
         delivery = nursery.split("class JobDriver_DeliverNurseryBaby", 1)[1].split(
@@ -109,7 +109,7 @@ class BurrowReentryContracts(unittest.TestCase):
         accept = burrow.split("public override bool TryAcceptThing", 1)[1].split(
             "Map originalMap = Map;", 1)[0]
         self.assertIn("i < innerContainer.Count && innerContainer[i] is Pawn resident", accept)
-        self.assertIn("innerContainer[i] is Pawn remaining && Threatens(pawn, remaining)", accept)
+        self.assertIn("innerContainer[i] is Pawn remaining && !remaining.Dead", accept)
         self.assertIn("return false;", accept.split("Pawn remaining", 1)[1])
 
 

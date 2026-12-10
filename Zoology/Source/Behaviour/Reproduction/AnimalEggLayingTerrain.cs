@@ -41,6 +41,20 @@ namespace ZoologyMod
     [HarmonyPatch(typeof(JobGiver_LayEgg), "TryGiveJob")]
     internal static class Patch_LayEgg_RespectTerrain
     {
+        private static bool Prepare() => ModConstants.AdvancedReproduction;
+
+        private static bool Prefix(Pawn pawn, ref Job __result)
+        {
+            if (!AnimalEggLayingTerrain.Aquatic(pawn)
+                || pawn.TryGetComp<CompEggLayer>()?.CanLayNow != true)
+                return true;
+
+            var water = pawn.Map?.GetComponent<AnimalRefugeMapComponent>();
+            if (water != null && water.TryRandomWaterCell(pawn, pawn.Position, 14f, out IntVec3 cell))
+                __result = JobMaker.MakeJob(AnimalEggLayingTerrain.JobDef, cell);
+            return false; // No accessible water: never deposit aquatic roe on dry ground.
+        }
+
         [HarmonyPriority(Priority.Last)]
         private static void Postfix(Pawn pawn, ref Job __result)
         {

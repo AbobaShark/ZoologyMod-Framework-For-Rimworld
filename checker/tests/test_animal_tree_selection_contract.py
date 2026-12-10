@@ -32,9 +32,10 @@ class TreeSelectionContracts(unittest.TestCase):
     def test_pawn_to_tree_only_while_actually_perched(self):
         selection = TREE_SELECTION.read_text(encoding="utf-8")
         strategy = STRATEGY.read_text(encoding="utf-8")
-        self.assertIn("animal.jobs?.curDriver is not JobDriver_AnimalTreeRefuge driver",
-                      selection)
-        self.assertIn("!driver.AtHeight", selection)
+        self.assertIn("!AnimalDefense.IsInTree(animal)", selection)
+        refuges = REFUGES.read_text(encoding="utf-8")
+        self.assertIn("pawn?.jobs?.curDriver is JobDriver_AnimalTreeRefuge tree", refuges)
+        self.assertIn("tree.AtHeight && ModConstants.TreeClimbing", refuges)
         self.assertIn("animal.CurJob?.targetA.Thing as Plant", selection)
         self.assertIn("tree?.Spawned == true && tree.Map == animal.Map", selection)
         self.assertIn("public override IEnumerable<Gizmo> CompGetGizmosExtra()",
@@ -61,7 +62,7 @@ class TreeSelectionContracts(unittest.TestCase):
         self.assertIn("GetCurrentTreeClaims(tree)", method)
         self.assertIn("nest.Spawned && nest.Map == map", method)
         self.assertIn("nest.TreeNest && nest.AnchorTree == tree", method)
-        self.assertIn("driver.AtHeight", method)
+        self.assertIn("AnimalDefense.IsInTree(occupant)", method)
         self.assertIn("occupant.CurJob?.targetA.Thing == tree", method)
         self.assertIn("yield return nest;", method)
         self.assertIn("yield return occupant;", method)

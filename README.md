@@ -57,13 +57,14 @@ The following behaviors can be configured in the mod settings:
 - **Advanced animal food selection:** nutritional value, accessibility and effort influence feeding choices.
 - **Wild animal foraging (Odyssey):** suitable hungry wild animals gather local food.
 - **Advanced threat avoidance:** tree, burrow and terrain refuges during predator encounters.
+- **Tree climbing, burrows and natural bird nests:** separate switches for tree refuge and sleep, underground shelters, and natural nests. Disabling burrows or nests removes their existing structures and releases their contents.
 - **Advanced reproductive behavior:** seasonal breeding, pregnancy and egg formation, bird nests, marsupial pouches and amphibian development.
 - **Realistic reproductive durations in captivity:** calendar-based pregnancy, diapause, egg formation and incubation for owned animals (off by default).
 - **Realistic offspring counts:** biological litter and clutch sizes for wild and owned animals (off by default).
 - **Water habitat behavior:** idle movement toward appropriate water and dry-land exits.
 - **Winter dormancy:** seasonal winter shelter with reduced maintenance nutrition.
 
-**Family dens require both advanced reproductive behavior and advanced threat avoidance.**
+Family dens require burrows, advanced reproductive behavior, and advanced threat avoidance. Winter dormancy also requires burrows.
 
 ## Requirements and compatibility
 

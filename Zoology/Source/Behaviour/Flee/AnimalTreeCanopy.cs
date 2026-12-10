@@ -188,7 +188,7 @@ namespace ZoologyMod
 
         private static bool IsTreeRefugeJob(Pawn pawn, Plant tree)
         {
-            if (pawn?.CurJob?.targetA.Thing != tree)
+            if (!ModConstants.TreeClimbing || pawn?.CurJob?.targetA.Thing != tree)
                 return false;
             string name = pawn.CurJob.def?.defName;
             return name == "Zoology_TreeRefuge" || name == "Zoology_SleepInTree";
@@ -252,8 +252,8 @@ namespace ZoologyMod
                             && (claim.buildCell.IsValid
                                 ? IsNestBuildJob(p, tree, claim.buildCell)
                                     || now - claim.claimedAt <= PendingTreeClaimTicks
-                                : IsTreeRefugeJob(p, tree)
-                                    || now - claim.claimedAt <= PendingTreeClaimTicks))
+                                : ModConstants.TreeClimbing && (IsTreeRefugeJob(p, tree)
+                                    || now - claim.claimedAt <= PendingTreeClaimTicks)))
                             continue;
                     }
                     claims.RemoveAt(i);
@@ -340,8 +340,7 @@ namespace ZoologyMod
                 Pawn occupant = claim.pawn;
                 if (occupant?.Spawned == true && !occupant.Dead
                     && !occupant.Destroyed && occupant.Map == map
-                    && occupant.jobs?.curDriver is JobDriver_AnimalTreeRefuge driver
-                    && driver.AtHeight && occupant.CurJob?.targetA.Thing == tree)
+                    && AnimalDefense.IsInTree(occupant) && occupant.CurJob?.targetA.Thing == tree)
                     yield return occupant;
             }
         }

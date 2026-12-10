@@ -39,7 +39,7 @@ class NestRaidingTests(unittest.TestCase):
         self.assertIn("AnimalBurrowHunt.BeginOpening(pawn, TargetA.Thing, TargetB.Thing)", self.hunt)
         self.assertIn("ChildcareDefenseUtility.TryOrderProtection(biologicalMother ?? mother, attacker, child)", self.nest)
         self.assertIn("ChildcareDefenseUtility.TryTriggerEggProtection(attacker, protectedThing)", self.nest)
-        self.assertIn("AnimalDefense.CanClimbTree(predator, anchorTree)", self.nest)
+        self.assertIn("AnimalDefense.CanReachCanopy(predator, anchorTree)", self.nest)
 
     def test_exposed_eggs_are_eaten_and_chicks_hunted(self):
         self.assertIn("AnimalBurrowHunt.Open(pawn, TargetA.Thing, food)", self.hunt)

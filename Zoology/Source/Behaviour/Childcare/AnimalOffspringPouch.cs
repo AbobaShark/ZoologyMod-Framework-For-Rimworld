@@ -33,6 +33,8 @@ namespace ZoologyMod
             OffspringShelterMode mode = ConfiguredModeFor(def);
             if (mode == OffspringShelterMode.NONE || !ModConstants.AdvancedReproduction)
                 return OffspringShelterMode.NONE;
+            if (!ModConstants.AnimalNests && IsNest(mode))
+                return OffspringShelterMode.NONE;
             if (mode == OffspringShelterMode.AQUATIC_CLUTCH
                 && AquaticEggLayerUtility.Profile(def) != null
                 && AquaticEggLayerUtility.InstalledProfile(def) == null)
